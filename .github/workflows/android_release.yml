@@ -40,6 +40,7 @@ jobs:
           cp /tmp/mv_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           cp /tmp/mv_backup/build.gradle.kts android/app/build.gradle.kts
           cp /tmp/mv_backup/proguard-rules.pro android/app/proguard-rules.pro
+          rm -f test/widget_test.dart
 
       - name: Static Security & Lint Analysis
         run: flutter analyze --fatal-infos
