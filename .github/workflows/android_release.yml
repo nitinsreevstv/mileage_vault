@@ -30,6 +30,17 @@ jobs:
       - name: Install Dependencies
         run: flutter pub get
 
+      - name: Bootstrap Android Runner (Preserve Hardened Config)
+        run: |
+          mkdir -p /tmp/mv_backup
+          cp android/app/src/main/AndroidManifest.xml /tmp/mv_backup/AndroidManifest.xml
+          cp android/app/build.gradle.kts /tmp/mv_backup/build.gradle.kts
+          cp android/app/proguard-rules.pro /tmp/mv_backup/proguard-rules.pro
+          flutter create --platforms=android --org com.mileagevault .
+          cp /tmp/mv_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          cp /tmp/mv_backup/build.gradle.kts android/app/build.gradle.kts
+          cp /tmp/mv_backup/proguard-rules.pro android/app/proguard-rules.pro
+
       - name: Static Security & Lint Analysis
         run: flutter analyze --fatal-infos
 
