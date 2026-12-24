@@ -27,12 +27,6 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Install Dependencies
-        run: flutter pub get
-
-      - name: Generate App Launcher Icons
-        run: dart run flutter_launcher_icons
-
       - name: Bootstrap Android Runner (Preserve Hardened Config)
         run: |
           mkdir -p /tmp/mv_backup
@@ -44,6 +38,12 @@ jobs:
           cp /tmp/mv_backup/build.gradle.kts android/app/build.gradle.kts
           cp /tmp/mv_backup/proguard-rules.pro android/app/proguard-rules.pro
           rm -f test/widget_test.dart
+
+      - name: Install Dependencies
+        run: flutter pub get
+
+      - name: Generate App Launcher Icons
+        run: dart run flutter_launcher_icons
 
       - name: Static Security & Lint Analysis
         run: flutter analyze --fatal-infos
