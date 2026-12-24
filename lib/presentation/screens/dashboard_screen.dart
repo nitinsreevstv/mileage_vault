@@ -85,7 +85,6 @@ class DashboardScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // KPI Grid (2x2)
           // 1. Hero Vehicle Summary Card
           HeroVehicleCard(
             vehicle: activeVehicle,
@@ -124,57 +123,6 @@ class DashboardScreen extends ConsumerWidget {
           OwnershipSpendDonutCard(
             analytics: analytics,
             currency: settings.currencySymbol,
-          ),
-          const SizedBox(height: 14),
-
-          // Option A: Ownership Spend Breakdown (Fuel, Service, Insurance, FASTag, Challans)
-          _SectionTitle(
-            'Ownership Spend Breakdown',
-            '${settings.currencySymbol}${analytics.totalSpend.toStringAsFixed(0)}',
-          ),
-          const SizedBox(height: 8),
-          VaultCard(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              children: [
-                _BreakdownRow(
-                  color: cs.primary,
-                  label: 'Fuel',
-                  amount: analytics.totalFuelSpend,
-                  total: analytics.totalSpend,
-                  currency: settings.currencySymbol,
-                ),
-                _BreakdownRow(
-                  color: AppColors.amber500,
-                  label: 'Service & Maintenance',
-                  amount: analytics.totalServiceSpend,
-                  total: analytics.totalSpend,
-                  currency: settings.currencySymbol,
-                ),
-                _BreakdownRow(
-                  color: AppColors.sky500,
-                  label: 'Insurance',
-                  amount: analytics.totalInsuranceSpend,
-                  total: analytics.totalSpend,
-                  currency: settings.currencySymbol,
-                ),
-                _BreakdownRow(
-                  color: const Color(0xFF8B5CF6),
-                  label: 'FASTag Recharges',
-                  amount: analytics.totalFastagSpend,
-                  total: analytics.totalSpend,
-                  currency: settings.currencySymbol,
-                ),
-                _BreakdownRow(
-                  color: AppColors.rose500,
-                  label: 'Paid Challans',
-                  amount: analytics.totalChallanSpend,
-                  total: analytics.totalSpend,
-                  currency: settings.currencySymbol,
-                  isLast: true,
-                ),
-              ],
-            ),
           ),
           const SizedBox(height: 16),
 
@@ -220,6 +168,7 @@ class DashboardScreen extends ConsumerWidget {
             currency: settings.currencySymbol,
           ),
           const SizedBox(height: 16),
+
           // 5. "Since Last Changed" Maintenance Tracker
           _SectionTitle(
             'Since Last Changed',
@@ -323,7 +272,9 @@ class _InsuranceAlertBanner extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            isExpired ? Icons.error_outline_rounded : Icons.warning_amber_rounded,
+            isExpired
+                ? Icons.error_outline_rounded
+                : Icons.warning_amber_rounded,
             color: color,
           ),
           const SizedBox(width: 10),
@@ -354,7 +305,6 @@ class _InsuranceAlertBanner extends StatelessWidget {
     );
   }
 }
-
 
 class _SectionTitle extends StatelessWidget {
   final String title;
@@ -832,308 +782,6 @@ class _FuelPriceChart extends StatelessWidget {
                     },
                   ),
                 ),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
-                  bottomTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 40,
-                      getTitlesWidget: (v, _) => Text(
-                        v.toStringAsFixed(0),
-                        style:
-                            TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
-                      ),
-                    ),
-                  ),
-                ),
-                lineBarsData: bars,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LegendDot extends StatelessWidget {
-  final Color color;
-  final String label;
-  const _LegendDot({required this.color, required this.label});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 10,
-          height: 10,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 5),
-        Text(label,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-      ],
-    );
-  }
-}
-
-class _MonthlySpendChart extends StatelessWidget {
-  final List<MonthlyMetrics> months;
-  final String currency;
-  const _MonthlySpendChart({required this.months, required this.currency});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    if (months.isEmpty) {
-      return const VaultCard(child: Text('No spend recorded in this period.'));
-    }
-
-    final display =
-        months.length > 6 ? months.sublist(months.length - 6) : months;
-
-    return VaultCard(
-      child: Column(
-        children: [
-          Wrap(
-            spacing: 12,
-            runSpacing: 6,
-            children: [
-              _LegendDot(color: cs.primary, label: 'Fuel'),
-              const _LegendDot(color: AppColors.amber500, label: 'Service'),
-              const _LegendDot(
-                  color: AppColors.sky500, label: 'Ins / FASTag / Challan'),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 180,
-            child: BarChart(
-              BarChartData(
-                borderData: FlBorderData(show: false),
-                gridData: const FlGridData(show: true, drawVerticalLine: false),
-                titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(
-                      sideTitles: SideTitles(showTitles: false)),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 44,
-                      getTitlesWidget: (v, _) => Text(
-                        '$currency${v >= 1000 ? '${(v / 1000).toStringAsFixed(1)}k' : v.toStringAsFixed(0)}',
-                        style:
-                            TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
-                      ),
-                    ),
-                  ),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      getTitlesWidget: (v, _) {
-                        final idx = v.toInt();
-                        if (idx < 0 || idx >= display.length) {
-                          return const SizedBox();
-                        }
-                        final m = display[idx];
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            DateFormat('MMM').format(DateTime(m.year, m.month)),
-                            style: TextStyle(
-                                fontSize: 10, color: cs.onSurfaceVariant),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                barGroups: display.asMap().entries.map((entry) {
-                  final m = entry.value;
-                  final fuelEnd = m.fuelSpend;
-                  final serviceEnd = fuelEnd + m.serviceSpend;
-                  return BarChartGroupData(
-                    x: entry.key,
-                    barRods: [
-                      BarChartRodData(
-                        toY: m.totalSpend,
-                        width: 18,
-                        borderRadius: BorderRadius.circular(5),
-                        rodStackItems: [
-                          BarChartRodStackItem(0, fuelEnd, cs.primary),
-                          BarChartRodStackItem(
-                              fuelEnd, serviceEnd, AppColors.amber500),
-                          BarChartRodStackItem(
-                              serviceEnd, m.totalSpend, AppColors.sky500),
-                        ],
-                      ),
-                    ],
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MonthlyDistanceChart extends StatelessWidget {
-  final List<MonthlyMetrics> months;
-  final String distanceUnit;
-  const _MonthlyDistanceChart({
-    required this.months,
-    required this.distanceUnit,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final withDist = months.where((m) => m.distanceKm > 0).toList();
-    if (withDist.isEmpty) {
-      return const VaultCard(
-          child: Text('Not enough odometer entries for monthly distance.'));
-    }
-
-    final display =
-        withDist.length > 6 ? withDist.sublist(withDist.length - 6) : withDist;
-
-    return VaultCard(
-      child: SizedBox(
-        height: 165,
-        child: BarChart(
-          BarChartData(
-            borderData: FlBorderData(show: false),
-            gridData: const FlGridData(show: true, drawVerticalLine: false),
-            titlesData: FlTitlesData(
-              topTitles:
-                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              rightTitles:
-                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              leftTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  reservedSize: 40,
-                  getTitlesWidget: (v, _) => Text(
-                    v.toStringAsFixed(0),
-                    style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
-                  ),
-                ),
-              ),
-              bottomTitles: AxisTitles(
-                sideTitles: SideTitles(
-                  showTitles: true,
-                  getTitlesWidget: (v, _) {
-                    final idx = v.toInt();
-                    if (idx < 0 || idx >= display.length) {
-                      return const SizedBox();
-                    }
-                    final m = display[idx];
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Text(
-                        DateFormat('MMM').format(DateTime(m.year, m.month)),
-                        style:
-                            TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-            barGroups: display.asMap().entries.map((entry) {
-              return BarChartGroupData(
-                x: entry.key,
-                barRods: [
-                  BarChartRodData(
-                    toY: entry.value.distanceKm,
-                    color: AppColors.sky500,
-                    width: 18,
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                ],
-              );
-            }).toList(),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _FuelPriceChart extends StatelessWidget {
-  final Map<FuelType, List<dynamic>> priceHistoryByFuel;
-  final String currency;
-  const _FuelPriceChart({
-    required this.priceHistoryByFuel,
-    required this.currency,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final seriesColors = {
-      FuelType.petrol: AppColors.emerald500,
-      FuelType.diesel: AppColors.amber500,
-      FuelType.cng: AppColors.sky500,
-    };
-
-    final bars = <LineChartBarData>[];
-    priceHistoryByFuel.forEach((fuel, logs) {
-      if (logs.length >= 2) {
-        bars.add(
-          LineChartBarData(
-            spots: logs
-                .asMap()
-                .entries
-                .map((e) =>
-                    FlSpot(e.key.toDouble(), e.value.pricePerUnit as double))
-                .toList(),
-            isCurved: true,
-            color: seriesColors[fuel] ?? cs.primary,
-            barWidth: 2.6,
-            dotData: const FlDotData(show: true),
-          ),
-        );
-      }
-    });
-
-    if (bars.isEmpty) {
-      return const VaultCard(
-        child: Text('Log at least 2 fills of a fuel type to view price trends.'),
-      );
-    }
-
-    return VaultCard(
-      child: Column(
-        children: [
-          Row(
-            children: priceHistoryByFuel.keys
-                .map((f) => Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: _LegendDot(
-                        color: seriesColors[f] ?? cs.primary,
-                        label: '${f.label} ($currency/${f.defaultUnit})',
-                      ),
-                    ))
-                .toList(),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 165,
-            child: LineChart(
-              LineChartData(
-                gridData: const FlGridData(show: true, drawVerticalLine: false),
-                borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
                   topTitles: const AxisTitles(
                       sideTitles: SideTitles(showTitles: false)),
