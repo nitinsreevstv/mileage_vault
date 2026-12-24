@@ -4,8 +4,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
-/// Compresses service bill photos to lightweight WebP (~120-180 KB)
-/// and stores them inside app-private storage (no broad storage permission required).
+/// Stores service bills, insurance policies (PDF or JPG/PNG), and challan receipts
+/// inside app-private storage. Images are compressed to WebP; PDFs are stored verbatim.
 class ReceiptStorageService {
   static const _uuid = Uuid();
 
@@ -18,7 +18,24 @@ class ReceiptStorageService {
     return dir;
   }
 
-  /// Returns the relative sandbox path (e.g. `receipts/<uuid>.webp`).
+  static bool isPdf(String? relativePath) {
+    if (relativePath == null) return false;
+    return relativePath.toLowerCase().endsWith('.pdf');
+  }
+
+  /// Handles both PDF documents and image files (.jpg/.jpeg/.png/.webp).
+  Future<String> saveAttachment(String sourceFilePath) async {
+    final ext = p.extension(sourceFilePath).toLowerCase();
+    if (ext == '.pdf') {
+      final dir = await getReceiptsDirectory();
+      final fileName = '${_uuid.v4()}.pdf';
+      await File(sourceFilePath).copy(p.join(dir.path, fileName));
+      return 'receipts/$fileName';
+    }
+    return saveCompressedReceipt(sourceFilePath);
+  }
+
+  /// Compresses image receipts to WebP and returns relative sandbox path (`receipts/<uuid>.webp`).
   Future<String> saveCompressedReceipt(String sourceFilePath) async {
     final dir = await getReceiptsDirectory();
     final fileName = '${_uuid.v4()}.webp';
@@ -37,7 +54,6 @@ class ReceiptStorageService {
       return 'receipts/$fileName';
     }
 
-    // Fallback copy if platform codec unavailable
     final fallbackName = '${_uuid.v4()}${p.extension(sourceFilePath)}';
     await File(sourceFilePath).copy(p.join(dir.path, fallbackName));
     return 'receipts/$fallbackName';

@@ -32,12 +32,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _runRestore() async {
     setState(() => _busy = true);
     try {
-      final restored = await ref.read(backupServiceProvider).pickAndRestoreBackup();
+      final restored =
+          await ref.read(backupServiceProvider).pickAndRestoreBackup();
       if (restored && mounted) {
+        await resyncInsuranceNotifications(ref);
         ref.read(dataRefreshTickProvider.notifier).state++;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Backup restored successfully.')),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Backup restored successfully.')),
+          );
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -56,6 +60,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref.read(backupServiceProvider).exportCsvReport();
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleInsuranceAlerts(bool value) async {
+    if (value) {
+      final granted =
+          await ref.read(notificationServiceProvider).requestPermission();
+      if (!granted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Notification permission denied. Enable it in phone Settings to receive weekly expiry alerts.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+    }
+
+    await ref
+        .read(settingsProvider.notifier)
+        .setInsuranceAlertsEnabled(value);
+    await resyncInsuranceNotifications(ref);
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            value
+                ? 'Weekly insurance expiry alerts enabled (4, 3, 2, 1 wk & 1 day prior).'
+                : 'Insurance expiry alerts turned off.',
+          ),
+        ),
+      );
     }
   }
 
@@ -81,7 +121,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'All MileageVault data stays 100% on your device with zero cloud access. Export a SHA-256 verified .zip backup (including bill photos) anytime.',
+                'All MileageVault data stays 100% on your device with zero cloud access. Export a SHA-256 verified .zip backup (including bill photos & PDF policies) anytime.',
                 style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 14),
@@ -115,6 +155,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         const SizedBox(height: 18),
         Text(
+          'Insurance Expiry Alerts (Opt-In)',
+          style: Theme.of(context)
+              .textTheme
+              .titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 8),
+        VaultCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          child: SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text(
+              'Weekly Insurance Expiry Alerts',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            subtitle: const Text(
+              'Offline reminder once a week during the final 30 days before a policy expires.',
+              style: TextStyle(fontSize: 12),
+            ),
+            value: settings.insuranceAlertsEnabled,
+            onChanged: _toggleInsuranceAlerts,
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(
           'Garage (${vehicles.length}/${AppConstants.maxVehicles})',
           style: Theme.of(context)
               .textTheme
@@ -139,7 +204,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   trailing: IconButton(
                     icon: const Icon(Icons.delete_outline_rounded),
                     onPressed: () async {
-                      await ref.read(vaultRepositoryProvider).deleteVehicle(v.id);
+                      await ref
+                          .read(vaultRepositoryProvider)
+                          .deleteVehicle(v.id);
+                      await resyncInsuranceNotifications(ref);
                       ref.read(dataRefreshTickProvider.notifier).state++;
                     },
                   ),
@@ -198,12 +266,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       value: settings.distanceUnit,
                       decoration: const InputDecoration(labelText: 'Distance'),
                       items: const [
-                        DropdownMenuItem(value: 'km', child: Text('Kilometers (km)')),
+                        DropdownMenuItem(
+                            value: 'km', child: Text('Kilometers (km)')),
                         DropdownMenuItem(value: 'mi', child: Text('Miles (mi)')),
                       ],
                       onChanged: (v) {
                         if (v != null) {
-                          ref.read(settingsProvider.notifier).setDistanceUnit(v);
+                          ref
+                              .read(settingsProvider.notifier)
+                              .setDistanceUnit(v);
                         }
                       },
                     ),
@@ -229,7 +300,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                     Text(
                       '${AppConstants.appName} v${AppConstants.appVersion} • Zero internet permissions • Zero ads • Zero telemetry.',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      style:
+                          TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),

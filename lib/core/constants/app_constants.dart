@@ -1,8 +1,8 @@
 class AppConstants {
   static const String appName = 'MileageVault';
-  static const String appVersion = '1.0.0';
-  static const int dbVersion = 1;
-  static const int backupSchemaVersion = 1;
+  static const String appVersion = '1.1.0';
+  static const int dbVersion = 2;
+  static const int backupSchemaVersion = 2;
   static const int maxVehicles = 3;
 
   static const List<String> commonServiceParts = [
@@ -19,5 +19,29 @@ class AppConstants {
     'Clutch Plate',
     'AC Filter',
     'Wiper Blades',
+  ];
+
+  static const List<String> commonChallanReasons = [
+    'Overspeeding',
+    'Signal Jump',
+    'No Helmet / Seatbelt',
+    'Wrong Parking',
+    'Wrong Side Driving',
+    'PUC / Pollution Expired',
+    'Using Phone While Driving',
+    'No Entry Violation',
+    'Tinted Glass',
+    'Documents Missing',
+  ];
+
+  static const List<String> commonFastagProviders = [
+    'NHAI / IHMCL',
+    'ICICI Bank',
+    'HDFC Bank',
+    'SBI FASTag',
+    'IDFC First',
+    'Airtel Payments',
+    'Axis Bank',
+    'Kotak Bank',
   ];
 }

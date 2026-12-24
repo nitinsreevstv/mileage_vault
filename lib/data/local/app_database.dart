@@ -90,7 +90,71 @@ class AppDatabase {
             part_cost REAL
           )
         ''');
+
+        await _createV2Tables(db);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await _createV2Tables(db);
+        }
       },
     );
+  }
+
+  Future<void> _createV2Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS insurance_records (
+        id TEXT PRIMARY KEY,
+        vehicle_id TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+        company_name TEXT NOT NULL,
+        insurance_type TEXT NOT NULL,
+        policy_number TEXT,
+        amount REAL NOT NULL,
+        start_date INTEGER NOT NULL,
+        expiry_date INTEGER NOT NULL,
+        attachment_path TEXT,
+        notes TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_insurance_vehicle_expiry
+      ON insurance_records(vehicle_id, expiry_date DESC)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS challan_records (
+        id TEXT PRIMARY KEY,
+        vehicle_id TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+        paid_at INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        reason TEXT NOT NULL,
+        place TEXT NOT NULL,
+        challan_number TEXT,
+        receipt_path TEXT,
+        notes TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_challan_vehicle_time
+      ON challan_records(vehicle_id, paid_at DESC)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS fastag_recharges (
+        id TEXT PRIMARY KEY,
+        vehicle_id TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+        recharged_at INTEGER NOT NULL,
+        amount REAL NOT NULL,
+        provider TEXT,
+        notes TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_fastag_vehicle_time
+      ON fastag_recharges(vehicle_id, recharged_at DESC)
+    ''');
   }
 }

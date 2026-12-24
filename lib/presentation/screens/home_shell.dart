@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_constants.dart';
+import '../../core/theme/app_theme.dart';
+import '../../domain/entities/vehicle.dart';
 import '../providers/vault_providers.dart';
+import 'add_challan_sheet.dart';
+import 'add_fastag_sheet.dart';
 import 'add_fuel_sheet.dart';
+import 'add_insurance_sheet.dart';
 import 'add_service_sheet.dart';
 import 'dashboard_screen.dart';
 import 'fuel_history_screen.dart';
-import 'service_history_screen.dart';
+import 'records_hub_screen.dart';
 import 'settings_screen.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
@@ -19,6 +24,92 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _tabIndex = 0;
 
+  void _showAddRecordPicker(BuildContext context, Vehicle vehicle) {
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      builder: (sheetCtx) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'What would you like to add?',
+                style: Theme.of(context)
+                    .textTheme
+                    .titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 14),
+              _PickerTile(
+                icon: Icons.build_rounded,
+                color: AppColors.emerald500,
+                title: 'Service Record',
+                subtitle: 'Parts changed, service center, cost & bill photo',
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => AddServiceSheet(vehicle: vehicle),
+                  );
+                },
+              ),
+              _PickerTile(
+                icon: Icons.verified_user_rounded,
+                color: AppColors.sky500,
+                title: 'Insurance Policy',
+                subtitle: 'Company, type, amount, expiry date & PDF/photo',
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => AddInsuranceSheet(vehicle: vehicle),
+                  );
+                },
+              ),
+              _PickerTile(
+                icon: Icons.gavel_rounded,
+                color: AppColors.rose500,
+                title: 'Paid Challan',
+                subtitle: 'Fine amount, violation reason & place',
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => AddChallanSheet(vehicle: vehicle),
+                  );
+                },
+              ),
+              _PickerTile(
+                icon: Icons.toll_rounded,
+                color: AppColors.amber500,
+                title: 'FASTag Recharge',
+                subtitle: 'Track amount added to your FASTag account',
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    useSafeArea: true,
+                    builder: (_) => AddFastagSheet(vehicle: vehicle),
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final activeVehicle = ref.watch(activeVehicleProvider);
@@ -27,7 +118,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     const screens = [
       DashboardScreen(),
       FuelHistoryScreen(),
-      ServiceHistoryScreen(),
+      RecordsHubScreen(),
       SettingsScreen(),
     ];
 
@@ -50,14 +141,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ? FloatingActionButton.extended(
               onPressed: () {
                 if (_tabIndex == 2) {
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    builder: (_) => AddServiceSheet(vehicle: activeVehicle),
-                  );
+                  _showAddRecordPicker(context, activeVehicle);
                 } else {
-                  showModalBottomSheet(
+                  showModalBottomSheet<void>(
                     context: context,
                     isScrollControlled: true,
                     useSafeArea: true,
@@ -69,9 +155,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 }
               },
               icon: Icon(_tabIndex == 2
-                  ? Icons.build_rounded
+                  ? Icons.add_rounded
                   : Icons.local_gas_station_rounded),
-              label: Text(_tabIndex == 2 ? 'Add Service' : 'Log Fuel'),
+              label: Text(_tabIndex == 2 ? 'Add Record' : 'Log Fuel'),
             )
           : null,
       bottomNavigationBar: NavigationBar(
@@ -89,9 +175,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             label: 'Fuel Logs',
           ),
           NavigationDestination(
-            icon: Icon(Icons.build_outlined),
-            selectedIcon: Icon(Icons.build_rounded),
-            label: 'Service',
+            icon: Icon(Icons.folder_special_outlined),
+            selectedIcon: Icon(Icons.folder_special_rounded),
+            label: 'Records',
           ),
           NavigationDestination(
             icon: Icon(Icons.settings_outlined),
@@ -100,6 +186,37 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _PickerTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _PickerTile({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(vertical: 4),
+      leading: CircleAvatar(
+        backgroundColor: color.withAlpha(32),
+        child: Icon(icon, color: color),
+      ),
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: onTap,
     );
   }
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
+import '../../domain/entities/insurance_record.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/services/analytics_aggregator.dart';
 import '../providers/vault_providers.dart';
@@ -43,13 +44,13 @@ class DashboardScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Add up to 3 vehicles (single or dual-fuel) to track fuel pump accuracy, mileage averages, and service history completely offline.',
+                  'Add up to 3 vehicles (single or dual-fuel) to track fuel pump accuracy, mileage, service, insurance, challans & FASTag completely offline.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  onPressed: () => showModalBottomSheet(
+                  onPressed: () => showModalBottomSheet<void>(
                     context: context,
                     isScrollControlled: true,
                     useSafeArea: true,
@@ -62,6 +63,13 @@ class DashboardScreen extends ConsumerWidget {
             ),
           )
         else ...[
+          // Insurance Expiry Banner (if expiring within 30 days or already expired)
+          if (analytics.latestInsurance != null &&
+              analytics.latestInsurance!.status() != InsuranceStatus.active) ...[
+            _InsuranceAlertBanner(policy: analytics.latestInsurance!),
+            const SizedBox(height: 12),
+          ],
+
           // Timeframe Filter
           SegmentedButton<AnalyticsTimeframe>(
             segments: AnalyticsTimeframe.values
@@ -121,16 +129,70 @@ class DashboardScreen extends ConsumerWidget {
                     ? '${settings.currencySymbol}${analytics.totalCostPerKm!.toStringAsFixed(2)}'
                     : '—',
                 subtitle:
-                    'Service: ${settings.currencySymbol}${analytics.totalServiceSpend.toStringAsFixed(0)}',
-                icon: Icons.build_circle_rounded,
+                    'All-in: ${settings.currencySymbol}${analytics.totalSpend.toStringAsFixed(0)}',
+                icon: Icons.account_balance_wallet_rounded,
                 accent: AppColors.amber500,
               ),
             ],
           ),
+          const SizedBox(height: 14),
+
+          // Option A: Ownership Spend Breakdown (Fuel, Service, Insurance, FASTag, Challans)
+          _SectionTitle(
+            'Ownership Spend Breakdown',
+            '${settings.currencySymbol}${analytics.totalSpend.toStringAsFixed(0)}',
+          ),
+          const SizedBox(height: 8),
+          VaultCard(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              children: [
+                _BreakdownRow(
+                  color: cs.primary,
+                  label: 'Fuel',
+                  amount: analytics.totalFuelSpend,
+                  total: analytics.totalSpend,
+                  currency: settings.currencySymbol,
+                ),
+                _BreakdownRow(
+                  color: AppColors.amber500,
+                  label: 'Service & Maintenance',
+                  amount: analytics.totalServiceSpend,
+                  total: analytics.totalSpend,
+                  currency: settings.currencySymbol,
+                ),
+                _BreakdownRow(
+                  color: AppColors.sky500,
+                  label: 'Insurance',
+                  amount: analytics.totalInsuranceSpend,
+                  total: analytics.totalSpend,
+                  currency: settings.currencySymbol,
+                ),
+                _BreakdownRow(
+                  color: const Color(0xFF8B5CF6),
+                  label: 'FASTag Recharges',
+                  amount: analytics.totalFastagSpend,
+                  total: analytics.totalSpend,
+                  currency: settings.currencySymbol,
+                ),
+                _BreakdownRow(
+                  color: AppColors.rose500,
+                  label: 'Paid Challans',
+                  amount: analytics.totalChallanSpend,
+                  total: analytics.totalSpend,
+                  currency: settings.currencySymbol,
+                  isLast: true,
+                ),
+              ],
+            ),
+          ),
           const SizedBox(height: 16),
 
           // Chart 1: Mileage Trend Line Chart
-          _SectionTitle('Mileage Trend', '${analytics.totalDistanceKm.toStringAsFixed(0)} ${settings.distanceUnit} tracked'),
+          _SectionTitle(
+            'Mileage Trend',
+            '${analytics.totalDistanceKm.toStringAsFixed(0)} ${settings.distanceUnit} tracked',
+          ),
           const SizedBox(height: 8),
           _MileageTrendChart(
             analytics: analytics,
@@ -138,9 +200,9 @@ class DashboardScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
 
-          // Chart 2: Monthly Spend (Fuel vs Service)
+          // Chart 2: Monthly Spend (Fuel, Service, Insurance/FASTag/Challan)
           _SectionTitle(
-            'Monthly Spend (Fuel vs Service)',
+            'Monthly Spend (All Expenses)',
             'Total: ${settings.currencySymbol}${analytics.totalSpend.toStringAsFixed(0)}',
           ),
           const SizedBox(height: 8),
@@ -160,7 +222,8 @@ class DashboardScreen extends ConsumerWidget {
           const SizedBox(height: 16),
 
           // Chart 4: Fuel Price History
-          _SectionTitle('Fuel Price History', '${settings.currencySymbol} per unit'),
+          _SectionTitle(
+              'Fuel Price History', '${settings.currencySymbol} per unit'),
           const SizedBox(height: 8),
           _FuelPriceChart(
             priceHistoryByFuel: analytics.priceHistoryByFuel,
@@ -170,7 +233,7 @@ class DashboardScreen extends ConsumerWidget {
 
           // Yearly Summary Table
           if (analytics.yearlyMetrics.isNotEmpty) ...[
-            const _SectionTitle('Yearly Summary', 'Fuel + Service'),
+            const _SectionTitle('Yearly Summary', 'All Ownership Costs'),
             const SizedBox(height: 8),
             VaultCard(
               padding: const EdgeInsets.all(12),
@@ -210,6 +273,121 @@ class DashboardScreen extends ConsumerWidget {
           ],
         ],
       ],
+    );
+  }
+}
+
+class _InsuranceAlertBanner extends StatelessWidget {
+  final InsuranceRecord policy;
+  const _InsuranceAlertBanner({required this.policy});
+
+  @override
+  Widget build(BuildContext context) {
+    final isExpired = policy.status() == InsuranceStatus.expired;
+    final days = policy.daysRemaining();
+    final color = isExpired ? AppColors.rose500 : AppColors.amber500;
+
+    final message = isExpired
+        ? 'Insurance expired ${days.abs()} days ago (${DateFormat('dd MMM yyyy').format(policy.expiryDate)})'
+        : days == 0
+            ? 'Insurance expires today!'
+            : 'Insurance expires in $days days (${DateFormat('dd MMM yyyy').format(policy.expiryDate)})';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withAlpha(28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isExpired ? Icons.error_outline_rounded : Icons.warning_amber_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${policy.companyName} (${policy.insuranceType.label})',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: color,
+                  ),
+                ),
+                Text(
+                  message,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BreakdownRow extends StatelessWidget {
+  final Color color;
+  final String label;
+  final double amount;
+  final double total;
+  final String currency;
+  final bool isLast;
+
+  const _BreakdownRow({
+    required this.color,
+    required this.label,
+    required this.amount,
+    required this.total,
+    required this.currency,
+    this.isLast = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pct = total > 0 ? (amount / total * 100) : 0.0;
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 8),
+      child: Row(
+        children: [
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(label,
+                style:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+          ),
+          Text(
+            '${pct.toStringAsFixed(0)}%',
+            style: TextStyle(
+              fontSize: 11,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 78,
+            child: Text(
+              '$currency${amount.toStringAsFixed(0)}',
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -338,8 +516,10 @@ class _MileageTrendChart extends StatelessWidget {
             gridData: const FlGridData(show: true, drawVerticalLine: false),
             borderData: FlBorderData(show: false),
             titlesData: FlTitlesData(
-              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              topTitles:
+                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              rightTitles:
+                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
               bottomTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
@@ -351,7 +531,8 @@ class _MileageTrendChart extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         DateFormat('dd/MM').format(points[idx].filledAt),
-                        style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                        style:
+                            TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
                       ),
                     );
                   },
@@ -410,16 +591,20 @@ class _MonthlySpendChart extends StatelessWidget {
       return const VaultCard(child: Text('No spend recorded in this period.'));
     }
 
-    final display = months.length > 6 ? months.sublist(months.length - 6) : months;
+    final display =
+        months.length > 6 ? months.sublist(months.length - 6) : months;
 
     return VaultCard(
       child: Column(
         children: [
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
             children: [
               _LegendDot(color: cs.primary, label: 'Fuel'),
-              const SizedBox(width: 14),
               const _LegendDot(color: AppColors.amber500, label: 'Service'),
+              const _LegendDot(
+                  color: AppColors.sky500, label: 'Ins / FASTag / Challan'),
             ],
           ),
           const SizedBox(height: 12),
@@ -430,15 +615,18 @@ class _MonthlySpendChart extends StatelessWidget {
                 borderData: FlBorderData(show: false),
                 gridData: const FlGridData(show: true, drawVerticalLine: false),
                 titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
                       reservedSize: 44,
                       getTitlesWidget: (v, _) => Text(
                         '$currency${v >= 1000 ? '${(v / 1000).toStringAsFixed(1)}k' : v.toStringAsFixed(0)}',
-                        style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                        style:
+                            TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
                       ),
                     ),
                   ),
@@ -447,13 +635,16 @@ class _MonthlySpendChart extends StatelessWidget {
                       showTitles: true,
                       getTitlesWidget: (v, _) {
                         final idx = v.toInt();
-                        if (idx < 0 || idx >= display.length) return const SizedBox();
+                        if (idx < 0 || idx >= display.length) {
+                          return const SizedBox();
+                        }
                         final m = display[idx];
                         return Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
                             DateFormat('MMM').format(DateTime(m.year, m.month)),
-                            style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                            style: TextStyle(
+                                fontSize: 10, color: cs.onSurfaceVariant),
                           ),
                         );
                       },
@@ -462,6 +653,8 @@ class _MonthlySpendChart extends StatelessWidget {
                 ),
                 barGroups: display.asMap().entries.map((entry) {
                   final m = entry.value;
+                  final fuelEnd = m.fuelSpend;
+                  final serviceEnd = fuelEnd + m.serviceSpend;
                   return BarChartGroupData(
                     x: entry.key,
                     barRods: [
@@ -470,9 +663,11 @@ class _MonthlySpendChart extends StatelessWidget {
                         width: 18,
                         borderRadius: BorderRadius.circular(5),
                         rodStackItems: [
-                          BarChartRodStackItem(0, m.fuelSpend, cs.primary),
+                          BarChartRodStackItem(0, fuelEnd, cs.primary),
                           BarChartRodStackItem(
-                              m.fuelSpend, m.totalSpend, AppColors.amber500),
+                              fuelEnd, serviceEnd, AppColors.amber500),
+                          BarChartRodStackItem(
+                              serviceEnd, m.totalSpend, AppColors.sky500),
                         ],
                       ),
                     ],
@@ -500,10 +695,12 @@ class _MonthlyDistanceChart extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final withDist = months.where((m) => m.distanceKm > 0).toList();
     if (withDist.isEmpty) {
-      return const VaultCard(child: Text('Not enough odometer entries for monthly distance.'));
+      return const VaultCard(
+          child: Text('Not enough odometer entries for monthly distance.'));
     }
 
-    final display = withDist.length > 6 ? withDist.sublist(withDist.length - 6) : withDist;
+    final display =
+        withDist.length > 6 ? withDist.sublist(withDist.length - 6) : withDist;
 
     return VaultCard(
       child: SizedBox(
@@ -513,8 +710,10 @@ class _MonthlyDistanceChart extends StatelessWidget {
             borderData: FlBorderData(show: false),
             gridData: const FlGridData(show: true, drawVerticalLine: false),
             titlesData: FlTitlesData(
-              topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-              rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              topTitles:
+                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+              rightTitles:
+                  const AxisTitles(sideTitles: SideTitles(showTitles: false)),
               leftTitles: AxisTitles(
                 sideTitles: SideTitles(
                   showTitles: true,
@@ -530,13 +729,16 @@ class _MonthlyDistanceChart extends StatelessWidget {
                   showTitles: true,
                   getTitlesWidget: (v, _) {
                     final idx = v.toInt();
-                    if (idx < 0 || idx >= display.length) return const SizedBox();
+                    if (idx < 0 || idx >= display.length) {
+                      return const SizedBox();
+                    }
                     final m = display[idx];
                     return Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
                         DateFormat('MMM').format(DateTime(m.year, m.month)),
-                        style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                        style:
+                            TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
                       ),
                     );
                   },
@@ -588,7 +790,8 @@ class _FuelPriceChart extends StatelessWidget {
             spots: logs
                 .asMap()
                 .entries
-                .map((e) => FlSpot(e.key.toDouble(), e.value.pricePerUnit as double))
+                .map((e) =>
+                    FlSpot(e.key.toDouble(), e.value.pricePerUnit as double))
                 .toList(),
             isCurved: true,
             color: seriesColors[fuel] ?? cs.primary,
@@ -627,16 +830,20 @@ class _FuelPriceChart extends StatelessWidget {
                 gridData: const FlGridData(show: true, drawVerticalLine: false),
                 borderData: FlBorderData(show: false),
                 titlesData: FlTitlesData(
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  bottomTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                  topTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  rightTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
+                  bottomTitles: const AxisTitles(
+                      sideTitles: SideTitles(showTitles: false)),
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
                       reservedSize: 40,
                       getTitlesWidget: (v, _) => Text(
                         v.toStringAsFixed(0),
-                        style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
+                        style:
+                            TextStyle(fontSize: 10, color: cs.onSurfaceVariant),
                       ),
                     ),
                   ),
@@ -667,7 +874,8 @@ class _LegendDot extends StatelessWidget {
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 5),
-        Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+        Text(label,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
       ],
     );
   }

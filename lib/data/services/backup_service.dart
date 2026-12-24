@@ -24,7 +24,7 @@ class BackupService {
 
   BackupService(this._repo, this._receiptStorage);
 
-  /// 1-Tap Local Backup: bundles data.json, SHA-256 manifest, and compressed receipts into a .zip
+  /// 1-Tap Local Backup: bundles all 7 tables, SHA-256 manifest, and PDF/image attachments into a .zip
   Future<File> createAndShareBackup() async {
     final tables = await _repo.exportAllTables();
     final dataJsonString = jsonEncode(tables);
@@ -72,7 +72,7 @@ class BackupService {
     return outFile;
   }
 
-  /// 1-Tap Local Restore: picks a .zip, verifies SHA-256 & schema, and restores atomically.
+  /// 1-Tap Local Restore: verifies SHA-256 & schema (supports v1 & v2 backups) and restores atomically.
   Future<bool> pickAndRestoreBackup() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -118,10 +118,8 @@ class BackupService {
     final payload =
         jsonDecode(utf8.decode(rawDataBytes)) as Map<String, dynamic>;
 
-    // Atomic SQLite restore first
     await _repo.restoreAllTablesAtomically(payload);
 
-    // Restore receipt images safely (prevent path traversal)
     final receiptsDir = await _receiptStorage.getReceiptsDirectory();
     for (final item in archive) {
       if (item.isFile && item.name.startsWith('receipts/')) {
@@ -134,7 +132,7 @@ class BackupService {
     return true;
   }
 
-  /// Bonus 1-Tap CSV Export for spreadsheet users
+  /// 1-Tap CSV Export covering Fuel, Service, Insurance, Paid Challans, and FASTag Recharges
   Future<void> exportCsvReport() async {
     final tables = await _repo.exportAllTables();
     final vehicles = {
@@ -143,7 +141,7 @@ class BackupService {
 
     final buf = StringBuffer()
       ..writeln(
-        'Type,Vehicle,Date,Odometer_KM,Fuel_Or_Center,Rate,Amount,Expected_Qty,Actual_Qty,Distance_KM,Mileage,Notes',
+        'Type,Vehicle,Date,Odometer_KM,Details,Rate,Amount,Expected_Qty,Actual_Qty,Distance_KM,Mileage,Notes',
       );
 
     for (final f in tables['fuel_logs']!) {
@@ -181,6 +179,65 @@ class BackupService {
         '',
         '',
         _csvEscape((s['notes'] as String?) ?? ''),
+      ].join(','));
+    }
+
+    for (final i in tables['insurance_records']!) {
+      final dt = DateFormat('yyyy-MM-dd')
+          .format(DateTime.fromMillisecondsSinceEpoch(i['start_date'] as int));
+      final exp = DateFormat('yyyy-MM-dd')
+          .format(DateTime.fromMillisecondsSinceEpoch(i['expiry_date'] as int));
+      buf.writeln([
+        'INSURANCE',
+        _csvEscape(vehicles[i['vehicle_id']] ?? ''),
+        dt,
+        '',
+        _csvEscape('${i['company_name']} (${i['insurance_type']}) Exp: $exp'),
+        '',
+        i['amount'],
+        '',
+        '',
+        '',
+        '',
+        _csvEscape((i['policy_number'] as String?) ?? ''),
+      ].join(','));
+    }
+
+    for (final c in tables['challan_records']!) {
+      final dt = DateFormat('yyyy-MM-dd')
+          .format(DateTime.fromMillisecondsSinceEpoch(c['paid_at'] as int));
+      buf.writeln([
+        'CHALLAN',
+        _csvEscape(vehicles[c['vehicle_id']] ?? ''),
+        dt,
+        '',
+        _csvEscape('${c['reason']} @ ${c['place']}'),
+        '',
+        c['amount'],
+        '',
+        '',
+        '',
+        '',
+        _csvEscape((c['notes'] as String?) ?? ''),
+      ].join(','));
+    }
+
+    for (final t in tables['fastag_recharges']!) {
+      final dt = DateFormat('yyyy-MM-dd')
+          .format(DateTime.fromMillisecondsSinceEpoch(t['recharged_at'] as int));
+      buf.writeln([
+        'FASTAG',
+        _csvEscape(vehicles[t['vehicle_id']] ?? ''),
+        dt,
+        '',
+        _csvEscape((t['provider'] as String?) ?? 'FASTag Account Recharge'),
+        '',
+        t['amount'],
+        '',
+        '',
+        '',
+        '',
+        _csvEscape((t['notes'] as String?) ?? ''),
       ].join(','));
     }
 

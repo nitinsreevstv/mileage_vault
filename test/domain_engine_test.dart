@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mileage_vault/domain/entities/challan_record.dart';
+import 'package:mileage_vault/domain/entities/fastag_recharge.dart';
 import 'package:mileage_vault/domain/entities/fuel_log.dart';
+import 'package:mileage_vault/domain/entities/insurance_record.dart';
 import 'package:mileage_vault/domain/entities/service_record.dart';
 import 'package:mileage_vault/domain/entities/vehicle.dart';
 import 'package:mileage_vault/domain/services/analytics_aggregator.dart';
@@ -136,8 +139,48 @@ void main() {
     });
   });
 
-  group('AnalyticsAggregator', () {
-    test('computes fuel cost/km and total cost/km accurately', () {
+  group('InsuranceRecord Expiry Status', () {
+    test('classifies Active, Expiring Soon (<=30d), and Expired properly', () {
+      final today = DateTime(2026, 6, 1);
+
+      final active = InsuranceRecord(
+        id: 'i1',
+        vehicleId: 'v1',
+        companyName: 'HDFC ERGO',
+        insuranceType: InsuranceType.comprehensive,
+        amount: 12000,
+        startDate: DateTime(2026, 1, 1),
+        expiryDate: DateTime(2026, 12, 31),
+      );
+      expect(active.status(referenceDate: today), InsuranceStatus.active);
+
+      final soon = InsuranceRecord(
+        id: 'i2',
+        vehicleId: 'v1',
+        companyName: 'Acko',
+        insuranceType: InsuranceType.zeroDep,
+        amount: 9500,
+        startDate: DateTime(2025, 6, 20),
+        expiryDate: DateTime(2026, 6, 20),
+      );
+      expect(soon.status(referenceDate: today), InsuranceStatus.expiringSoon);
+      expect(soon.daysRemaining(referenceDate: today), 19);
+
+      final expired = InsuranceRecord(
+        id: 'i3',
+        vehicleId: 'v1',
+        companyName: 'ICICI Lombard',
+        insuranceType: InsuranceType.thirdParty,
+        amount: 4500,
+        startDate: DateTime(2025, 5, 1),
+        expiryDate: DateTime(2026, 5, 1),
+      );
+      expect(expired.status(referenceDate: today), InsuranceStatus.expired);
+    });
+  });
+
+  group('AnalyticsAggregator (Option A — Full Ownership Cost)', () {
+    test('includes Fuel, Service, Insurance, FASTag & Paid Challans in Total Cost/km', () {
       final chain = MileageEngine.recalculateChain([
         FuelLog(
           id: '1',
@@ -176,9 +219,45 @@ void main() {
         ),
       ];
 
+      final insurances = [
+        InsuranceRecord(
+          id: 'i1',
+          vehicleId: 'v1',
+          companyName: 'HDFC ERGO',
+          insuranceType: InsuranceType.comprehensive,
+          amount: 400,
+          startDate: DateTime(2026, 6, 2),
+          expiryDate: DateTime(2027, 6, 1),
+        ),
+      ];
+
+      final fastags = [
+        FastagRecharge(
+          id: 'f1',
+          vehicleId: 'v1',
+          rechargedAt: DateTime(2026, 6, 6),
+          amount: 400,
+          provider: 'ICICI Bank',
+        ),
+      ];
+
+      final challans = [
+        ChallanRecord(
+          id: 'c1',
+          vehicleId: 'v1',
+          paidAt: DateTime(2026, 6, 8),
+          amount: 200,
+          reason: 'Wrong Parking',
+          place: 'City Center',
+        ),
+      ];
+
       final snap = AnalyticsAggregator.compute(
         allFuelLogs: chain,
         allServiceRecords: services,
+        allInsuranceRecords: insurances,
+        allChallanRecords: challans,
+        allFastagRecharges: fastags,
         timeframe: AnalyticsTimeframe.allTime,
         nowOverride: DateTime(2026, 6, 15),
       );
@@ -186,8 +265,13 @@ void main() {
       expect(snap.totalDistanceKm, 200.0);
       expect(snap.totalFuelSpend, 2000.0);
       expect(snap.totalServiceSpend, 1000.0);
+      expect(snap.totalInsuranceSpend, 400.0);
+      expect(snap.totalFastagSpend, 400.0);
+      expect(snap.totalChallanSpend, 200.0);
+      expect(snap.totalSpend, 4000.0);
       expect(snap.fuelCostPerKm, 10.0);
-      expect(snap.totalCostPerKm, 15.0);
+      expect(snap.totalCostPerKm, 20.0);
+      expect(snap.latestInsurance?.companyName, 'HDFC ERGO');
     });
   });
 }
