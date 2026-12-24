@@ -197,15 +197,56 @@ class _RecordsHubScreenState extends ConsumerState<RecordsHubScreen> {
                               icon: const Icon(Icons.delete_outline_rounded,
                                   size: 19),
                               onPressed: () async {
-                                await ref
-                                    .read(receiptStorageProvider)
-                                    .deleteReceipt(srv.receiptPath);
-                                await ref
-                                    .read(vaultRepositoryProvider)
-                                    .deleteServiceRecord(srv.id);
-                                ref
-                                    .read(dataRefreshTickProvider.notifier)
-                                    .state++;
+                                final messenger = ScaffoldMessenger.of(context);
+                                final storage = ref.read(receiptStorageProvider);
+                                final repo = ref.read(vaultRepositoryProvider);
+                                final tickNotifier =
+                                    ref.read(dataRefreshTickProvider.notifier);
+
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (dialogCtx) => AlertDialog(
+                                    title: const Text('Delete Service Record?'),
+                                    content: Text(
+                                      'Delete service record for ${srv.serviceCenter}? This cannot be undone.',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialogCtx, false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      FilledButton(
+                                        onPressed: () =>
+                                            Navigator.pop(dialogCtx, true),
+                                        child: const Text('Delete'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (confirm != true) return;
+
+                                try {
+                                  await repo.deleteServiceRecord(srv.id);
+                                  try {
+                                    await storage.deleteReceipt(srv.receiptPath);
+                                  } catch (_) {
+                                    // Ignore missing receipt cleanup failure.
+                                  }
+                                  tickNotifier.state++;
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Service record deleted.'),
+                                    ),
+                                  );
+                                } catch (e) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content:
+                                          Text('Failed to delete service: $e'),
+                                    ),
+                                  );
+                                }
                               },
                             ),
                           ],
@@ -536,15 +577,56 @@ class _RecordsHubScreenState extends ConsumerState<RecordsHubScreen> {
                             icon: const Icon(Icons.delete_outline_rounded,
                                 size: 19),
                             onPressed: () async {
-                              await ref
-                                  .read(receiptStorageProvider)
-                                  .deleteReceipt(ch.receiptPath);
-                              await ref
-                                  .read(vaultRepositoryProvider)
-                                  .deleteChallanRecord(ch.id);
-                              ref
-                                  .read(dataRefreshTickProvider.notifier)
-                                  .state++;
+                              final messenger = ScaffoldMessenger.of(context);
+                              final storage = ref.read(receiptStorageProvider);
+                              final repo = ref.read(vaultRepositoryProvider);
+                              final tickNotifier =
+                                  ref.read(dataRefreshTickProvider.notifier);
+
+                              final confirm = await showDialog<bool>(
+                                context: context,
+                                builder: (dialogCtx) => AlertDialog(
+                                  title: const Text('Delete Challan?'),
+                                  content: Text(
+                                    'Delete ${ch.reason} challan (${settings.currencySymbol}${ch.amount.toStringAsFixed(0)})? This cannot be undone.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.pop(dialogCtx, false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () =>
+                                          Navigator.pop(dialogCtx, true),
+                                      child: const Text('Delete'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirm != true) return;
+
+                              try {
+                                await repo.deleteChallanRecord(ch.id);
+                                try {
+                                  await storage.deleteReceipt(ch.receiptPath);
+                                } catch (_) {
+                                  // Ignore missing receipt cleanup failure.
+                                }
+                                tickNotifier.state++;
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Challan deleted.'),
+                                  ),
+                                );
+                              } catch (e) {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content:
+                                        Text('Failed to delete challan: $e'),
+                                  ),
+                                );
+                              }
                             },
                           ),
                         ],
@@ -647,10 +729,49 @@ class _RecordsHubScreenState extends ConsumerState<RecordsHubScreen> {
                         icon:
                             const Icon(Icons.delete_outline_rounded, size: 19),
                         onPressed: () async {
-                          await ref
-                              .read(vaultRepositoryProvider)
-                              .deleteFastagRecharge(tag.id);
-                          ref.read(dataRefreshTickProvider.notifier).state++;
+                          final messenger = ScaffoldMessenger.of(context);
+                          final repo = ref.read(vaultRepositoryProvider);
+                          final tickNotifier =
+                              ref.read(dataRefreshTickProvider.notifier);
+
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogCtx) => AlertDialog(
+                              title: const Text('Delete FASTag Recharge?'),
+                              content: Text(
+                                'Delete ${settings.currencySymbol}${tag.amount.toStringAsFixed(0)} recharge (${tag.provider ?? 'FASTag'})? This cannot be undone.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogCtx, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogCtx, true),
+                                  child: const Text('Delete'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (confirm != true) return;
+
+                          try {
+                            await repo.deleteFastagRecharge(tag.id);
+                            tickNotifier.state++;
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('FASTag recharge deleted.'),
+                              ),
+                            );
+                          } catch (e) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text('Failed to delete recharge: $e'),
+                              ),
+                            );
+                          }
                         },
                       ),
                     ],

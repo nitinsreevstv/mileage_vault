@@ -36,6 +36,8 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
   DateTime _filledAt = DateTime.now();
   bool _userEditedActualQty = false;
   bool _saving = false;
+  String? _odometerError;
+  String? _saveError;
 
   @override
   void initState() {
@@ -72,10 +74,39 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     setState(() {});
   }
 
+  void _checkOdometerLive() {
+    final odo = double.tryParse(_odoCtrl.text.trim());
+    if (odo == null || odo <= 0) {
+      if (_odometerError != null) {
+        setState(() => _odometerError = null);
+      }
+      return;
+    }
+    final existingLogs =
+        ref.read(activeFuelLogsProvider).valueOrNull ?? const [];
+    try {
+      MileageEngine.validateOdometerOrder(
+        existingLogs: existingLogs,
+        filledAt: _filledAt,
+        odometerKm: odo,
+      );
+      if (_odometerError != null) {
+        setState(() => _odometerError = null);
+      }
+    } on OdometerValidationException catch (e) {
+      if (_odometerError != e.message) {
+        setState(() => _odometerError = e.message);
+      }
+    }
+  }
+
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
-
+    setState(() {
+      _saving = true;
+      _odometerError = null;
+      _saveError = null;
+    });
     try {
       final rate = double.parse(_rateCtrl.text.trim());
       final amount = double.parse(_amountCtrl.text.trim());
@@ -107,9 +138,11 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
       if (mounted) Navigator.pop(context);
     } on OdometerValidationException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(e.message)),
-        );
+        setState(() => _odometerError = e.message);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _saveError = 'Failed to save fuel entry: $e');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -164,7 +197,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                         firstDate: DateTime(2015),
                         lastDate: DateTime.now(),
                       );
-                      if (picked != null) {
+                      if (picked != null && mounted) {
                         setState(() => _filledAt = DateTime(
                               picked.year,
                               picked.month,
@@ -172,6 +205,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                               _filledAt.hour,
                               _filledAt.minute,
                             ));
+                        _checkOdometerLive();
                       }
                     },
                     icon: const Icon(Icons.calendar_today_rounded, size: 16),
@@ -201,11 +235,14 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
               TextFormField(
                 controller: _odoCtrl,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => _checkOdometerLive(),
                 decoration: InputDecoration(
                   labelText: 'Current Odometer (${settings.distanceUnit}) *',
                   helperText: widget.lastLog != null
                       ? 'Last recorded: ${widget.lastLog!.odometerKm.toStringAsFixed(1)} ${settings.distanceUnit}'
                       : 'First entry establishes baseline odometer',
+                  errorText: _odometerError,
+                  errorMaxLines: 3,
                 ),
                 validator: (v) {
                   final val = double.tryParse((v ?? '').trim());
@@ -350,6 +387,38 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                   labelText: 'Notes (Optional)',
                 ),
               ),
+              if (_odometerError != null || _saveError != null) ...[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.rose500.withAlpha(24),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.rose500),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: AppColors.rose500,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _saveError ?? _odometerError!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.rose500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _saving ? null : _submit,
