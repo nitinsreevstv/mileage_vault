@@ -31,3 +31,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "app_icon.png"
+  adaptive_icon_background: "#0F172A"
+  adaptive_icon_foreground: "app_icon.png"
