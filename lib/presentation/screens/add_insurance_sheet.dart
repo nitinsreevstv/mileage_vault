@@ -25,7 +25,6 @@ class _AddInsuranceSheetState extends ConsumerState<AddInsuranceSheet> {
   final _notesCtrl = TextEditingController();
 
   InsuranceType _type = InsuranceType.comprehensive;
-  DateTime _startDate = DateTime.now();
   DateTime _expiryDate = DateTime.now().add(const Duration(days: 365));
   String? _pickedAttachmentPath;
   bool _saving = false;
@@ -59,22 +58,19 @@ class _AddInsuranceSheetState extends ConsumerState<AddInsuranceSheet> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    if (_expiryDate.isBefore(_startDate)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Expiry date must be after the policy start date.'),
-        ),
-      );
-      return;
-    }
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final repo = ref.read(vaultRepositoryProvider);
+    final storage = ref.read(receiptStorageProvider);
+    final subTabNotifier = ref.read(recordsSubTabProvider.notifier);
+    final tickNotifier = ref.read(dataRefreshTickProvider.notifier);
 
     setState(() => _saving = true);
     try {
       String? savedPath;
       if (_pickedAttachmentPath != null) {
-        savedPath = await ref
-            .read(receiptStorageProvider)
-            .saveAttachment(_pickedAttachmentPath!);
+        savedPath = await storage.saveAttachment(_pickedAttachmentPath!);
       }
 
       final record = InsuranceRecord(
@@ -86,17 +82,30 @@ class _AddInsuranceSheetState extends ConsumerState<AddInsuranceSheet> {
             ? null
             : _policyNoCtrl.text.trim().toUpperCase(),
         amount: double.parse(_amountCtrl.text.trim()),
-        startDate: _startDate,
+        startDate: DateTime.now(),
         expiryDate: _expiryDate,
         attachmentPath: savedPath,
         notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       );
 
-      await ref.read(vaultRepositoryProvider).saveInsuranceRecord(record);
-      await resyncInsuranceNotifications(ref);
-      ref.read(recordsSubTabProvider.notifier).state = 1;
-      ref.read(dataRefreshTickProvider.notifier).state++;
-      if (mounted) Navigator.pop(context);
+      await repo.saveInsuranceRecord(record);
+      subTabNotifier.state = 1;
+      tickNotifier.state++;
+      if (mounted) {
+        await resyncInsuranceNotifications(ref);
+      }
+      if (mounted) navigator.pop();
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Insurance policy saved successfully.'),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Failed to save insurance: $e'),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -174,52 +183,20 @@ class _AddInsuranceSheetState extends ConsumerState<AddInsuranceSheet> {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: _startDate,
-                          firstDate: DateTime(2015),
-                          lastDate: DateTime(2040),
-                        );
-                        if (picked != null) {
-                          setState(() {
-                            _startDate = picked;
-                            if (!_expiryDate.isAfter(_startDate)) {
-                              _expiryDate =
-                                  _startDate.add(const Duration(days: 365));
-                            }
-                          });
-                        }
-                      },
-                      icon: const Icon(Icons.event_available_rounded, size: 16),
-                      label: Text('Start: ${dateFmt.format(_startDate)}',
-                          overflow: TextOverflow.ellipsis),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: _expiryDate,
-                          firstDate: DateTime(2015),
-                          lastDate: DateTime(2045),
-                        );
-                        if (picked != null) {
-                          setState(() => _expiryDate = picked);
-                        }
-                      },
-                      icon: const Icon(Icons.event_busy_rounded, size: 16),
-                      label: Text('Expiry: ${dateFmt.format(_expiryDate)}',
-                          overflow: TextOverflow.ellipsis),
-                    ),
-                  ),
-                ],
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context,
+                    initialDate: _expiryDate,
+                    firstDate: DateTime(2015),
+                    lastDate: DateTime(2045),
+                  );
+                  if (picked != null && mounted) {
+                    setState(() => _expiryDate = picked);
+                  }
+                },
+                icon: const Icon(Icons.event_busy_rounded, size: 18),
+                label: Text('Expiry Date: ${dateFmt.format(_expiryDate)}'),
               ),
               const SizedBox(height: 12),
               TextFormField(

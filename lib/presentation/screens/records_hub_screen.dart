@@ -314,7 +314,7 @@ class _RecordsHubScreenState extends ConsumerState<RecordsHubScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Valid: ${dateFmt.format(ins.startDate)}  →  ${dateFmt.format(ins.expiryDate)}',
+                      'Expiry Date: ${dateFmt.format(ins.expiryDate)}',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -358,14 +358,58 @@ class _RecordsHubScreenState extends ConsumerState<RecordsHubScreen> {
                           icon: const Icon(Icons.delete_outline_rounded,
                               size: 19),
                           onPressed: () async {
-                            await ref
-                                .read(receiptStorageProvider)
-                                .deleteReceipt(ins.attachmentPath);
-                            await ref
-                                .read(vaultRepositoryProvider)
-                                .deleteInsuranceRecord(ins.id);
-                            await resyncInsuranceNotifications(ref);
-                            ref.read(dataRefreshTickProvider.notifier).state++;
+                            final messenger = ScaffoldMessenger.of(context);
+                            final storage = ref.read(receiptStorageProvider);
+                            final repo = ref.read(vaultRepositoryProvider);
+                            final tickNotifier =
+                                ref.read(dataRefreshTickProvider.notifier);
+
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (dialogCtx) => AlertDialog(
+                                title: const Text('Delete Insurance?'),
+                                content: Text(
+                                  'Delete ${ins.companyName} policy? This cannot be undone.',
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogCtx, false),
+                                    child: const Text('Cancel'),
+                                  ),
+                                  FilledButton(
+                                    onPressed: () =>
+                                        Navigator.pop(dialogCtx, true),
+                                    child: const Text('Delete'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm != true) return;
+
+                            try {
+                              await repo.deleteInsuranceRecord(ins.id);
+                              try {
+                                await storage.deleteReceipt(ins.attachmentPath);
+                              } catch (_) {
+                                // Ignore missing attachment cleanup failure.
+                              }
+                              tickNotifier.state++;
+                              if (mounted) {
+                                await resyncInsuranceNotifications(ref);
+                              }
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text('Insurance policy deleted.'),
+                                ),
+                              );
+                            } catch (e) {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text('Failed to delete policy: $e'),
+                                ),
+                              );
+                            }
                           },
                         ),
                       ],

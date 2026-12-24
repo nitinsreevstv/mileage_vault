@@ -199,11 +199,15 @@ final activeAnalyticsProvider = Provider<VehicleAnalyticsSnapshot>((ref) {
 
 /// Helper to re-sync opt-in weekly insurance expiry alerts whenever policies change.
 Future<void> resyncInsuranceNotifications(WidgetRef ref) async {
-  final enabled = ref.read(settingsProvider).insuranceAlertsEnabled;
-  final latest =
-      await ref.read(vaultRepositoryProvider).getLatestInsurancePerVehicle();
-  await ref.read(notificationServiceProvider).syncWeeklyInsuranceAlerts(
-        enabled: enabled,
-        latestByVehicle: latest,
-      );
+  try {
+    final enabled = ref.read(settingsProvider).insuranceAlertsEnabled;
+    final latest =
+        await ref.read(vaultRepositoryProvider).getLatestInsurancePerVehicle();
+    await ref.read(notificationServiceProvider).syncWeeklyInsuranceAlerts(
+          enabled: enabled,
+          latestByVehicle: latest,
+        );
+  } catch (_) {
+    // Never block save/delete UI if local notification scheduling fails.
+  }
 }
