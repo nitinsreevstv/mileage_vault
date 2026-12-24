@@ -30,19 +30,27 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       useSafeArea: true,
       builder: (sheetCtx) {
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'What would you like to add?',
+                'Add to ${vehicle.name}',
                 style: Theme.of(context)
                     .textTheme
                     .titleLarge
                     ?.copyWith(fontWeight: FontWeight.w800),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 4),
+              Text(
+                'Choose the record type you want to save offline.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
               _PickerTile(
                 icon: Icons.build_rounded,
                 color: AppColors.emerald500,
@@ -58,6 +66,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   );
                 },
               ),
+              const SizedBox(height: 8),
               _PickerTile(
                 icon: Icons.verified_user_rounded,
                 color: AppColors.sky500,
@@ -73,6 +82,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   );
                 },
               ),
+              const SizedBox(height: 8),
               _PickerTile(
                 icon: Icons.gavel_rounded,
                 color: AppColors.rose500,
@@ -88,9 +98,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   );
                 },
               ),
+              const SizedBox(height: 8),
               _PickerTile(
                 icon: Icons.toll_rounded,
-                color: AppColors.amber500,
+                color: AppColors.violet500,
                 title: 'FASTag Recharge',
                 subtitle: 'Track amount added to your FASTag account',
                 onTap: () {
@@ -114,6 +125,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     final activeVehicle = ref.watch(activeVehicleProvider);
     final fuelLogs = ref.watch(activeFuelLogsProvider).valueOrNull ?? [];
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     const screens = [
       DashboardScreen(),
@@ -124,17 +138,67 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
     return Scaffold(
       appBar: AppBar(
+        titleSpacing: 16,
         title: Row(
           children: [
-            Icon(Icons.local_gas_station_rounded,
-                color: Theme.of(context).colorScheme.primary),
-            const SizedBox(width: 8),
-            const Text(
-              AppConstants.appName,
-              style: TextStyle(fontWeight: FontWeight.w800),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.emerald500, AppColors.emerald700],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.speed_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  AppConstants.appName,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 18,
+                    height: 1.1,
+                  ),
+                ),
+                Text(
+                  activeVehicle != null
+                      ? '${activeVehicle.name} • ${activeVehicle.supportedFuels.map((f) => f.label).join(' + ')}'
+                      : 'Offline Vehicle Vault',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+            icon: Icon(
+              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+              size: 21,
+            ),
+            onPressed: () {
+              ref.read(settingsProvider.notifier).setThemeMode(
+                    isDark ? ThemeMode.light : ThemeMode.dark,
+                  );
+            },
+          ),
+          const SizedBox(width: 6),
+        ],
       ),
       body: screens[_tabIndex],
       floatingActionButton: activeVehicle != null && _tabIndex < 3
@@ -154,37 +218,46 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   );
                 }
               },
-              icon: Icon(_tabIndex == 2
-                  ? Icons.add_rounded
-                  : Icons.local_gas_station_rounded),
+              icon: Icon(
+                _tabIndex == 2
+                    ? Icons.add_rounded
+                    : Icons.local_gas_station_rounded,
+              ),
               label: Text(_tabIndex == 2 ? 'Add Record' : 'Log Fuel'),
             )
           : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights_rounded),
-            label: 'Analytics',
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: cs.outline.withAlpha(160)),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.local_gas_station_outlined),
-            selectedIcon: Icon(Icons.local_gas_station_rounded),
-            label: 'Fuel Logs',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.folder_special_outlined),
-            selectedIcon: Icon(Icons.folder_special_rounded),
-            label: 'Records',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
-            label: 'Backup',
-          ),
-        ],
+        ),
+        child: NavigationBar(
+          selectedIndex: _tabIndex,
+          onDestinationSelected: (i) => setState(() => _tabIndex = i),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.insights_outlined),
+              selectedIcon: Icon(Icons.insights_rounded),
+              label: 'Analytics',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.local_gas_station_outlined),
+              selectedIcon: Icon(Icons.local_gas_station_rounded),
+              label: 'Fuel Logs',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.folder_special_outlined),
+              selectedIcon: Icon(Icons.folder_special_rounded),
+              label: 'Records',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings_rounded),
+              label: 'Backup',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -207,16 +280,58 @@ class _PickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 4),
-      leading: CircleAvatar(
-        backgroundColor: color.withAlpha(32),
-        child: Icon(icon, color: color),
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: cs.outline.withAlpha(170)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: color.withAlpha(30),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 21),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: cs.onSurfaceVariant),
+            ],
+          ),
+        ),
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: onTap,
     );
   }
 }

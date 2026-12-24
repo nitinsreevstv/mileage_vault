@@ -4,6 +4,8 @@ class VaultCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Color? color;
+  final Gradient? gradient;
+  final Color? borderColor;
   final VoidCallback? onTap;
 
   const VaultCard({
@@ -11,23 +13,40 @@ class VaultCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.color,
+    this.gradient,
+    this.borderColor,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final bg = color ??
-        (Theme.of(context).brightness == Brightness.dark
-            ? cs.surfaceContainerHighest
-            : Colors.white);
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+
+    final bg = gradient == null
+        ? (color ?? (isDark ? cs.surfaceContainerHighest : Colors.white))
+        : null;
 
     final content = Container(
       padding: padding,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cs.outline.withAlpha(160)),
+        gradient: gradient,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: borderColor ??
+              (isDark ? cs.outline.withAlpha(200) : cs.outline.withAlpha(150)),
+        ),
+        boxShadow: !isDark && gradient == null
+            ? [
+                BoxShadow(
+                  color: Colors.black.withAlpha(10),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
       child: child,
     );
@@ -35,9 +54,9 @@ class VaultCard extends StatelessWidget {
     if (onTap == null) return content;
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(18),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: content,
       ),

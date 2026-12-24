@@ -11,7 +11,9 @@ class VehicleSelectorBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final vehiclesAsync = ref.watch(vehiclesProvider);
     final activeVehicle = ref.watch(activeVehicleProvider);
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return vehiclesAsync.when(
       loading: () => const SizedBox(height: 44),
@@ -25,69 +27,126 @@ class VehicleSelectorBar extends ConsumerWidget {
                 final selected = activeVehicle?.id == v.id;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    selected: selected,
-                    selectedColor: cs.primaryContainer,
-                    label: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          v.vehicleType.code == 'CAR'
-                              ? Icons.directions_car_rounded
-                              : Icons.two_wheeler_rounded,
-                          size: 16,
-                          color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        ref.read(selectedVehicleIdProvider.notifier).state =
+                            v.id;
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 9,
                         ),
-                        const SizedBox(width: 6),
-                        Text(
-                          v.name,
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: selected ? cs.onPrimaryContainer : cs.onSurface,
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? cs.primaryContainer
+                              : (isDark
+                                  ? cs.surfaceContainerHighest
+                                  : Colors.white),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected ? cs.primary : cs.outline,
+                            width: selected ? 1.5 : 1,
                           ),
                         ),
-                        if (v.isDualFuel) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 5, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: cs.primary.withAlpha(30),
-                              borderRadius: BorderRadius.circular(4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              v.vehicleType.code == 'CAR'
+                                  ? Icons.directions_car_rounded
+                                  : Icons.two_wheeler_rounded,
+                              size: 16,
+                              color: selected
+                                  ? cs.onPrimaryContainer
+                                  : cs.onSurfaceVariant,
                             ),
-                            child: Text(
-                              'DUAL',
+                            const SizedBox(width: 7),
+                            Text(
+                              v.name,
                               style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                                color: cs.primary,
+                                fontSize: 13,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: selected
+                                    ? cs.onPrimaryContainer
+                                    : cs.onSurface,
                               ),
                             ),
-                          ),
-                        ],
-                      ],
+                            if (v.isDualFuel) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: cs.primary.withAlpha(32),
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Text(
+                                  'DUAL',
+                                  style: TextStyle(
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                    color: cs.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
-                    onSelected: (_) {
-                      ref.read(selectedVehicleIdProvider.notifier).state = v.id;
-                    },
                   ),
                 );
               }),
               if (vehicles.length < AppConstants.maxVehicles)
-                ActionChip(
-                  avatar: Icon(Icons.add_rounded, size: 18, color: cs.primary),
-                  label: Text(
-                    'Add (${vehicles.length}/${AppConstants.maxVehicles})',
-                    style: TextStyle(
-                      color: cs.primary,
-                      fontWeight: FontWeight.w600,
+                Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => showModalBottomSheet<void>(
+                      context: context,
+                      isScrollControlled: true,
+                      useSafeArea: true,
+                      builder: (_) => const AddVehicleSheet(),
                     ),
-                  ),
-                  onPressed: () => showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    useSafeArea: true,
-                    builder: (_) => const AddVehicleSheet(),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 9,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.primary.withAlpha(18),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: cs.primary.withAlpha(120),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_rounded, size: 17, color: cs.primary),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Add (${vehicles.length}/${AppConstants.maxVehicles})',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: cs.primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
             ],
