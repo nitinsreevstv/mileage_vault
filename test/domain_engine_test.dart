@@ -274,4 +274,91 @@ void main() {
       expect(snap.latestInsurance?.companyName, 'HDFC ERGO');
     });
   });
+  group('Pro Analytics (Usage Pace, Delta & Maintenance Tracker)', () {
+    test('computes usage pace, mileage delta, and since-last-changed parts', () {
+      final chain = MileageEngine.recalculateChain([
+        FuelLog(
+          id: '1',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 5, 1),
+          odometerKm: 10000,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 1000,
+          expectedQuantity: 10,
+          actualQuantity: 10,
+        ),
+        FuelLog(
+          id: '2',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 5, 11),
+          odometerKm: 10200,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 1000,
+          expectedQuantity: 10,
+          actualQuantity: 10,
+        ),
+        FuelLog(
+          id: '3',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 5, 21),
+          odometerKm: 10440,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 1000,
+          expectedQuantity: 10,
+          actualQuantity: 10,
+        ),
+      ]);
+
+      final services = [
+        ServiceRecord(
+          id: 's1',
+          vehicleId: 'v1',
+          servicedAt: DateTime(2026, 5, 6),
+          odometerKm: 10100,
+          serviceCenter: 'Authorized Care',
+          totalCost: 2500,
+          parts: const [
+            ServicePart(
+              id: 'p1',
+              serviceId: 's1',
+              partName: 'Engine Oil',
+              actionType: PartActionType.replaced,
+            ),
+            ServicePart(
+              id: 'p2',
+              serviceId: 's1',
+              partName: 'Air Filter',
+              actionType: PartActionType.cleaned,
+            ),
+          ],
+        ),
+      ];
+
+      final snap = AnalyticsAggregator.compute(
+        allFuelLogs: chain,
+        allServiceRecords: services,
+        timeframe: AnalyticsTimeframe.allTime,
+        nowOverride: DateTime(2026, 5, 26),
+      );
+
+      expect(snap.latestOdometerKm, 10440.0);
+      expect(snap.overallAverageMileage, 22.0);
+      expect(snap.lastFillMileage, 24.0);
+      expect(snap.mileageDeltaFromAvg, 2.0);
+      expect(snap.usagePace, isNotNull);
+      expect(snap.usagePace!.avgKmPerDay, 22.0);
+      expect(snap.usagePace!.avgDaysBetweenFills, 10.0);
+      expect(snap.usagePace!.estimatedMonthlyFuelCost, 3000.0);
+      expect(snap.maintenanceTrackers.length, 1);
+      expect(snap.maintenanceTrackers.first.partName, 'Engine Oil');
+      expect(snap.maintenanceTrackers.first.kmSinceChanged, 340.0);
+      expect(snap.maintenanceTrackers.first.daysSinceChanged, 20);
+    });
+  });
 }

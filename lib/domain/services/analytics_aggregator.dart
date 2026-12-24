@@ -69,10 +69,61 @@ class YearlyMetrics {
       fuelSpend + serviceSpend + insuranceSpend + fastagSpend + challanSpend;
 }
 
+class UsagePaceMetrics {
+  final double avgKmPerDay;
+  final double avgDaysBetweenFills;
+  final double estimatedMonthlyFuelCost;
+  final int trackedDays;
+
+  const UsagePaceMetrics({
+    required this.avgKmPerDay,
+    required this.avgDaysBetweenFills,
+    required this.estimatedMonthlyFuelCost,
+    required this.trackedDays,
+  });
+}
+
+class PartMaintenanceStatus {
+  final String partName;
+  final DateTime lastChangedAt;
+  final double lastChangedOdometer;
+  final double? kmSinceChanged;
+  final int daysSinceChanged;
+
+  const PartMaintenanceStatus({
+    required this.partName,
+    required this.lastChangedAt,
+    required this.lastChangedOdometer,
+    this.kmSinceChanged,
+    required this.daysSinceChanged,
+  });
+}
+
+class VehicleComparisonItem {
+  final Vehicle vehicle;
+  final double totalSpend;
+  final double totalDistanceKm;
+  final double? overallMileage;
+  final double? fuelCostPerKm;
+  final double? totalCostPerKm;
+
+  const VehicleComparisonItem({
+    required this.vehicle,
+    required this.totalSpend,
+    required this.totalDistanceKm,
+    this.overallMileage,
+    this.fuelCostPerKm,
+    this.totalCostPerKm,
+  });
+}
+
 class VehicleAnalyticsSnapshot {
   final double? lastFillMileage;
   final FuelType? lastFillFuelType;
   final double? overallAverageMileage;
+  final double? mileageDeltaFromAvg;
+  final double? monthlySpendDeltaPct;
+  final double? latestOdometerKm;
   final Map<FuelType, double> averageMileageByFuel;
   final double totalDistanceKm;
   final double totalFuelSpend;
@@ -83,6 +134,8 @@ class VehicleAnalyticsSnapshot {
   final double? fuelCostPerKm;
   final double? totalCostPerKm;
   final InsuranceRecord? latestInsurance;
+  final UsagePaceMetrics? usagePace;
+  final List<PartMaintenanceStatus> maintenanceTrackers;
   final List<FuelLog> mileageTrendPoints;
   final Map<FuelType, List<FuelLog>> priceHistoryByFuel;
   final List<MonthlyMetrics> monthlyMetrics;
@@ -92,6 +145,9 @@ class VehicleAnalyticsSnapshot {
     this.lastFillMileage,
     this.lastFillFuelType,
     this.overallAverageMileage,
+    this.mileageDeltaFromAvg,
+    this.monthlySpendDeltaPct,
+    this.latestOdometerKm,
     required this.averageMileageByFuel,
     required this.totalDistanceKm,
     required this.totalFuelSpend,
@@ -102,6 +158,8 @@ class VehicleAnalyticsSnapshot {
     this.fuelCostPerKm,
     this.totalCostPerKm,
     this.latestInsurance,
+    this.usagePace,
+    this.maintenanceTrackers = const [],
     required this.mileageTrendPoints,
     required this.priceHistoryByFuel,
     required this.monthlyMetrics,
@@ -156,6 +214,19 @@ class AnalyticsAggregator {
         .toList()
       ..sort((a, b) => a.rechargedAt.compareTo(b.rechargedAt));
 
+    // Latest odometer across all recorded history
+    double? latestOdometerKm;
+    for (final log in allFuelLogs) {
+      if (latestOdometerKm == null || log.odometerKm > latestOdometerKm) {
+        latestOdometerKm = log.odometerKm;
+      }
+    }
+    for (final srv in allServiceRecords) {
+      if (latestOdometerKm == null || srv.odometerKm > latestOdometerKm) {
+        latestOdometerKm = srv.odometerKm;
+      }
+    }
+
     // Latest insurance across ALL history (for expiry status banner regardless of timeframe)
     InsuranceRecord? latestInsurance;
     if (allInsuranceRecords.isNotEmpty) {
@@ -198,6 +269,18 @@ class AnalyticsAggregator {
         ? double.parse((totalDistance / totalQtyForMileage).toStringAsFixed(2))
         : null;
 
+    // Efficiency delta: compare last fill against same-fuel average (or overall avg)
+    double? mileageDeltaFromAvg;
+    if (lastMileageLog?.computedMileage != null) {
+      final baselineAvg =
+          avgByFuel[lastMileageLog!.fuelType] ?? overallAvg;
+      if (baselineAvg != null) {
+        mileageDeltaFromAvg = double.parse(
+          (lastMileageLog.computedMileage! - baselineAvg).toStringAsFixed(2),
+        );
+      }
+    }
+
     final double totalFuelSpend =
         fuelLogs.fold(0.0, (sum, l) => sum + l.amountPaid);
     final double totalServiceSpend =
@@ -221,6 +304,66 @@ class AnalyticsAggregator {
     final double? totalCostPerKm = totalDistance > 0
         ? double.parse((totalOwnershipSpend / totalDistance).toStringAsFixed(2))
         : null;
+
+    // Usage Pace (requires >= 2 fills spanning at least 1 day)
+    UsagePaceMetrics? usagePace;
+    if (fuelLogs.length >= 2 && totalDistance > 0) {
+      final spanDays =
+          fuelLogs.last.filledAt.difference(fuelLogs.first.filledAt).inHours /
+              24.0;
+      if (spanDays >= 1.0) {
+        // Use fills with computed distance (excludes initial baseline fill) for accurate pace cost
+        final paceFuelSpend =
+            validMileageLogs.fold(0.0, (sum, l) => sum + l.amountPaid);
+        usagePace = UsagePaceMetrics(
+          avgKmPerDay: double.parse((totalDistance / spanDays).toStringAsFixed(1)),
+          avgDaysBetweenFills: double.parse(
+            (spanDays / (fuelLogs.length - 1)).toStringAsFixed(1),
+          ),
+          estimatedMonthlyFuelCost: double.parse(
+            ((paceFuelSpend / spanDays) * 30.0).toStringAsFixed(0),
+          ),
+          trackedDays: spanDays.round(),
+        );
+      }
+    }
+
+    // "Since Last Changed" Maintenance Tracker (across all service history)
+    final Map<String, PartMaintenanceStatus> latestPartByKey = {};
+    final sortedAllServices = List<ServiceRecord>.from(allServiceRecords)
+      ..sort((a, b) => a.servicedAt.compareTo(b.servicedAt));
+
+    for (final srv in sortedAllServices) {
+      for (final part in srv.parts) {
+        if (part.actionType != PartActionType.replaced) continue;
+        final trimmed = part.partName.trim();
+        if (trimmed.isEmpty) continue;
+        final key = trimmed.toLowerCase();
+        final kmSince = latestOdometerKm != null
+            ? (latestOdometerKm - srv.odometerKm)
+                .clamp(0.0, double.infinity)
+                .toDouble()
+            : null;
+        final daysSince = now.difference(srv.servicedAt).inDays.clamp(0, 99999);
+        latestPartByKey[key] = PartMaintenanceStatus(
+          partName: trimmed,
+          lastChangedAt: srv.servicedAt,
+          lastChangedOdometer: srv.odometerKm,
+          kmSinceChanged:
+              kmSince != null ? double.parse(kmSince.toStringAsFixed(0)) : null,
+          daysSinceChanged: daysSince,
+        );
+      }
+    }
+
+    final maintenanceTrackers = latestPartByKey.values.toList()
+      ..sort((a, b) {
+        final kmCmp =
+            (b.kmSinceChanged ?? -1).compareTo(a.kmSinceChanged ?? -1);
+        return kmCmp != 0
+            ? kmCmp
+            : b.daysSinceChanged.compareTo(a.daysSinceChanged);
+      });
 
     // Price history grouped by fuel type
     final Map<FuelType, List<FuelLog>> priceHistoryByFuel = {};
@@ -278,6 +421,32 @@ class AnalyticsAggregator {
       ..sort((a, b) =>
           a.year != b.year ? a.year.compareTo(b.year) : a.month.compareTo(b.month));
 
+    final monthlyList = sortedMonths
+        .map((m) => MonthlyMetrics(
+              year: m.year,
+              month: m.month,
+              fuelSpend: double.parse(m.fuelSpend.toStringAsFixed(2)),
+              serviceSpend: double.parse(m.serviceSpend.toStringAsFixed(2)),
+              insuranceSpend: double.parse(m.insuranceSpend.toStringAsFixed(2)),
+              fastagSpend: double.parse(m.fastagSpend.toStringAsFixed(2)),
+              challanSpend: double.parse(m.challanSpend.toStringAsFixed(2)),
+              distanceKm: double.parse(m.distanceKm.toStringAsFixed(1)),
+            ))
+        .toList();
+
+    // Month-over-Month spend delta %
+    double? monthlySpendDeltaPct;
+    if (monthlyList.length >= 2) {
+      final latestM = monthlyList.last;
+      final prevM = monthlyList[monthlyList.length - 2];
+      if (prevM.totalSpend > 0) {
+        monthlySpendDeltaPct = double.parse(
+          (((latestM.totalSpend - prevM.totalSpend) / prevM.totalSpend) * 100)
+              .toStringAsFixed(1),
+        );
+      }
+    }
+
     final sortedYears = yearBuckets.values.toList()
       ..sort((a, b) => b.year.compareTo(a.year));
 
@@ -285,6 +454,9 @@ class AnalyticsAggregator {
       lastFillMileage: lastMileageLog?.computedMileage,
       lastFillFuelType: lastMileageLog?.fuelType,
       overallAverageMileage: overallAvg,
+      mileageDeltaFromAvg: mileageDeltaFromAvg,
+      monthlySpendDeltaPct: monthlySpendDeltaPct,
+      latestOdometerKm: latestOdometerKm,
       averageMileageByFuel: avgByFuel,
       totalDistanceKm: double.parse(totalDistance.toStringAsFixed(1)),
       totalFuelSpend: double.parse(totalFuelSpend.toStringAsFixed(2)),
@@ -295,20 +467,11 @@ class AnalyticsAggregator {
       fuelCostPerKm: fuelCostPerKm,
       totalCostPerKm: totalCostPerKm,
       latestInsurance: latestInsurance,
+      usagePace: usagePace,
+      maintenanceTrackers: maintenanceTrackers,
       mileageTrendPoints: validMileageLogs,
       priceHistoryByFuel: priceHistoryByFuel,
-      monthlyMetrics: sortedMonths
-          .map((m) => MonthlyMetrics(
-                year: m.year,
-                month: m.month,
-                fuelSpend: double.parse(m.fuelSpend.toStringAsFixed(2)),
-                serviceSpend: double.parse(m.serviceSpend.toStringAsFixed(2)),
-                insuranceSpend: double.parse(m.insuranceSpend.toStringAsFixed(2)),
-                fastagSpend: double.parse(m.fastagSpend.toStringAsFixed(2)),
-                challanSpend: double.parse(m.challanSpend.toStringAsFixed(2)),
-                distanceKm: double.parse(m.distanceKm.toStringAsFixed(1)),
-              ))
-          .toList(),
+      monthlyMetrics: monthlyList,
       yearlyMetrics: sortedYears
           .map((y) => YearlyMetrics(
                 year: y.year,

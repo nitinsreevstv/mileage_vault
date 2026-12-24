@@ -197,6 +197,50 @@ final activeAnalyticsProvider = Provider<VehicleAnalyticsSnapshot>((ref) {
   );
 });
 
+/// Side-by-side Garage Comparison across all vehicles that have logged data.
+final garageComparisonProvider =
+    FutureProvider<List<VehicleComparisonItem>>((ref) async {
+  ref.watch(dataRefreshTickProvider);
+  final vehicles = await ref.watch(vehiclesProvider.future);
+  if (vehicles.length < 2) return const [];
+
+  final repo = ref.watch(vaultRepositoryProvider);
+  final timeframe = ref.watch(analyticsTimeframeProvider);
+  final List<VehicleComparisonItem> items = [];
+
+  for (final v in vehicles) {
+    final fuelLogs = await repo.getFuelLogs(v.id);
+    final serviceRecords = await repo.getServiceRecords(v.id);
+    final insuranceRecords = await repo.getInsuranceRecords(v.id);
+    final challanRecords = await repo.getChallanRecords(v.id);
+    final fastagRecharges = await repo.getFastagRecharges(v.id);
+
+    final snap = AnalyticsAggregator.compute(
+      allFuelLogs: fuelLogs,
+      allServiceRecords: serviceRecords,
+      allInsuranceRecords: insuranceRecords,
+      allChallanRecords: challanRecords,
+      allFastagRecharges: fastagRecharges,
+      timeframe: timeframe,
+    );
+
+    if (snap.totalSpend > 0 || snap.totalDistanceKm > 0) {
+      items.add(
+        VehicleComparisonItem(
+          vehicle: v,
+          totalSpend: snap.totalSpend,
+          totalDistanceKm: snap.totalDistanceKm,
+          overallMileage: snap.overallAverageMileage,
+          fuelCostPerKm: snap.fuelCostPerKm,
+          totalCostPerKm: snap.totalCostPerKm,
+        ),
+      );
+    }
+  }
+
+  return items;
+});
+
 /// Helper to re-sync opt-in weekly insurance expiry alerts whenever policies change.
 Future<void> resyncInsuranceNotifications(WidgetRef ref) async {
   try {
