@@ -9,6 +9,8 @@ import 'package:mileage_vault/domain/services/analytics_aggregator.dart';
 import 'package:mileage_vault/domain/services/mileage_engine.dart';
 import 'package:mileage_vault/domain/services/pump_verification_calculator.dart';
 import 'package:mileage_vault/domain/services/vehicle_guard.dart';
+import 'package:mileage_vault/data/services/notification_service.dart';
+import 'package:mileage_vault/domain/entities/puc_record.dart';
 
 void main() {
   group('VehicleGuard (Max 3 Vehicles & Dual Fuel)', () {
@@ -529,6 +531,74 @@ void main() {
       expect(chain[2].mileageAccuracy, MileageAccuracy.rolling);
       expect(chain[2].computedDistance, 150.0);
       expect(chain[2].computedMileage, 21.43);
+    });
+  });
+  group('PUC Analytics & Flexible Notification Offsets', () {
+    test('tracks PUC status and includes PUC fee in total ownership spend', () {
+      final refDate = DateTime(2026, 6, 1);
+      final expiringPuc = PucRecord(
+        id: 'puc1',
+        vehicleId: 'v1',
+        testDate: DateTime(2026, 5, 1),
+        expiryDate: DateTime(2026, 6, 15),
+        fee: 120.0,
+        certificateNumber: 'PUC9988',
+      );
+      final expiredPuc = PucRecord(
+        id: 'puc0',
+        vehicleId: 'v1',
+        testDate: DateTime(2025, 11, 1),
+        expiryDate: DateTime(2026, 5, 1),
+        fee: 100.0,
+      );
+
+      expect(expiringPuc.status(referenceDate: refDate), PucStatus.expiringSoon);
+      expect(expiringPuc.daysRemaining(referenceDate: refDate), 14);
+      expect(expiredPuc.status(referenceDate: refDate), PucStatus.expired);
+
+      final snap = AnalyticsAggregator.compute(
+        allFuelLogs: const [],
+        allServiceRecords: const [],
+        allPucRecords: [expiredPuc, expiringPuc],
+        timeframe: AnalyticsTimeframe.threeMonths,
+        nowOverride: refDate,
+      );
+
+      expect(snap.latestPuc?.id, 'puc1');
+      expect(snap.totalPucSpend, 120.0);
+      expect(snap.totalSpend, 120.0);
+    });
+
+    test('computes deduplicated reminder offsets for 1M / 1W / 1D & repeats', () {
+      expect(
+        NotificationService.buildReminderOffsets(
+          oneMonthBefore: true,
+          oneWeekBefore: true,
+          oneDayBefore: true,
+          repeat: ReminderRepeat.exactOnly,
+        ),
+        [30, 7, 1],
+      );
+
+      expect(
+        NotificationService.buildReminderOffsets(
+          oneMonthBefore: true,
+          oneWeekBefore: false,
+          oneDayBefore: true,
+          repeat: ReminderRepeat.dailyLastWeek,
+        ),
+        [30, 7, 6, 5, 4, 3, 2, 1],
+      );
+
+      expect(
+        NotificationService.buildReminderOffsets(
+          oneMonthBefore: false,
+          oneWeekBefore: true,
+          oneDayBefore: false,
+          repeat: ReminderRepeat.weekly,
+        ),
+        [28, 21, 14, 7, 1],
+      );
     });
   });
 }

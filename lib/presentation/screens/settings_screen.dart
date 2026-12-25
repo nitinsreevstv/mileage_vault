@@ -64,41 +64,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _toggleInsuranceAlerts(bool value) async {
-    if (value) {
-      final granted =
-          await ref.read(notificationServiceProvider).requestPermission();
-      if (!granted) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Notification permission denied. Enable it in phone Settings to receive weekly expiry alerts.',
-              ),
-            ),
-          );
-        }
-        return;
-      }
-    }
 
-    await ref
-        .read(settingsProvider.notifier)
-        .setInsuranceAlertsEnabled(value);
-    await resyncInsuranceNotifications(ref);
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            value
-                ? 'Weekly insurance expiry alerts enabled (4, 3, 2, 1 wk & 1 day prior).'
-                : 'Insurance expiry alerts turned off.',
-          ),
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -152,31 +118,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 ],
               ),
             ],
-          ),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          'Insurance Expiry Alerts (Opt-In)',
-          style: Theme.of(context)
-              .textTheme
-              .titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 8),
-        VaultCard(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-          child: SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text(
-              'Weekly Insurance Expiry Alerts',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            subtitle: const Text(
-              'Offline reminder once a week during the final 30 days before a policy expires.',
-              style: TextStyle(fontSize: 12),
-            ),
-            value: settings.insuranceAlertsEnabled,
-            onChanged: _toggleInsuranceAlerts,
           ),
         ),
         const SizedBox(height: 18),

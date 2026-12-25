@@ -2,6 +2,7 @@ import '../entities/challan_record.dart';
 import '../entities/fastag_recharge.dart';
 import '../entities/fuel_log.dart';
 import '../entities/insurance_record.dart';
+import '../entities/puc_record.dart';
 import '../entities/service_record.dart';
 import '../entities/vehicle.dart';
 
@@ -24,6 +25,7 @@ class MonthlyMetrics {
   final double insuranceSpend;
   final double fastagSpend;
   final double challanSpend;
+  final double pucSpend;
   final double distanceKm;
 
   const MonthlyMetrics({
@@ -34,12 +36,19 @@ class MonthlyMetrics {
     required this.insuranceSpend,
     required this.fastagSpend,
     required this.challanSpend,
+    this.pucSpend = 0,
     required this.distanceKm,
   });
 
-  double get otherSpend => insuranceSpend + fastagSpend + challanSpend;
+  double get otherSpend =>
+      insuranceSpend + fastagSpend + challanSpend + pucSpend;
   double get totalSpend =>
-      fuelSpend + serviceSpend + insuranceSpend + fastagSpend + challanSpend;
+      fuelSpend +
+      serviceSpend +
+      insuranceSpend +
+      fastagSpend +
+      challanSpend +
+      pucSpend;
 }
 
 class YearlyMetrics {
@@ -49,6 +58,7 @@ class YearlyMetrics {
   final double insuranceSpend;
   final double fastagSpend;
   final double challanSpend;
+  final double pucSpend;
   final double distanceKm;
   final int fillCount;
   final int serviceCount;
@@ -60,13 +70,19 @@ class YearlyMetrics {
     required this.insuranceSpend,
     required this.fastagSpend,
     required this.challanSpend,
+    this.pucSpend = 0,
     required this.distanceKm,
     required this.fillCount,
     required this.serviceCount,
   });
 
   double get totalSpend =>
-      fuelSpend + serviceSpend + insuranceSpend + fastagSpend + challanSpend;
+      fuelSpend +
+      serviceSpend +
+      insuranceSpend +
+      fastagSpend +
+      challanSpend +
+      pucSpend;
 }
 
 class UsagePaceMetrics {
@@ -131,9 +147,11 @@ class VehicleAnalyticsSnapshot {
   final double totalInsuranceSpend;
   final double totalFastagSpend;
   final double totalChallanSpend;
+  final double totalPucSpend;
   final double? fuelCostPerKm;
   final double? totalCostPerKm;
   final InsuranceRecord? latestInsurance;
+  final PucRecord? latestPuc;
   final UsagePaceMetrics? usagePace;
   final List<PartMaintenanceStatus> maintenanceTrackers;
   final List<FuelLog> mileageTrendPoints;
@@ -155,9 +173,11 @@ class VehicleAnalyticsSnapshot {
     this.totalInsuranceSpend = 0,
     this.totalFastagSpend = 0,
     this.totalChallanSpend = 0,
+    this.totalPucSpend = 0,
     this.fuelCostPerKm,
     this.totalCostPerKm,
     this.latestInsurance,
+    this.latestPuc,
     this.usagePace,
     this.maintenanceTrackers = const [],
     required this.mileageTrendPoints,
@@ -171,7 +191,8 @@ class VehicleAnalyticsSnapshot {
       totalServiceSpend +
       totalInsuranceSpend +
       totalFastagSpend +
-      totalChallanSpend;
+      totalChallanSpend +
+      totalPucSpend;
 }
 
 class AnalyticsAggregator {
@@ -181,6 +202,7 @@ class AnalyticsAggregator {
     List<InsuranceRecord> allInsuranceRecords = const [],
     List<ChallanRecord> allChallanRecords = const [],
     List<FastagRecharge> allFastagRecharges = const [],
+    List<PucRecord> allPucRecords = const [],
     required AnalyticsTimeframe timeframe,
     DateTime? nowOverride,
   }) {
@@ -214,6 +236,11 @@ class AnalyticsAggregator {
         .toList()
       ..sort((a, b) => a.rechargedAt.compareTo(b.rechargedAt));
 
+    final pucRecords = allPucRecords
+        .where((p) => cutoff == null || !p.testDate.isBefore(cutoff))
+        .toList()
+      ..sort((a, b) => a.testDate.compareTo(b.testDate));
+
     // Latest odometer across all recorded history
     double? latestOdometerKm;
     for (final log in allFuelLogs) {
@@ -227,12 +254,19 @@ class AnalyticsAggregator {
       }
     }
 
-    // Latest insurance across ALL history (for expiry status banner regardless of timeframe)
+    // Latest Insurance & PUC across ALL history (for Dashboard expiry banners)
     InsuranceRecord? latestInsurance;
     if (allInsuranceRecords.isNotEmpty) {
       final sortedIns = List<InsuranceRecord>.from(allInsuranceRecords)
         ..sort((a, b) => b.expiryDate.compareTo(a.expiryDate));
       latestInsurance = sortedIns.first;
+    }
+
+    PucRecord? latestPuc;
+    if (allPucRecords.isNotEmpty) {
+      final sortedPuc = List<PucRecord>.from(allPucRecords)
+        ..sort((a, b) => b.expiryDate.compareTo(a.expiryDate));
+      latestPuc = sortedPuc.first;
     }
 
     final validMileageLogs = fuelLogs
@@ -272,8 +306,7 @@ class AnalyticsAggregator {
     // Efficiency delta: compare last fill against same-fuel average (or overall avg)
     double? mileageDeltaFromAvg;
     if (lastMileageLog?.computedMileage != null) {
-      final baselineAvg =
-          avgByFuel[lastMileageLog!.fuelType] ?? overallAvg;
+      final baselineAvg = avgByFuel[lastMileageLog!.fuelType] ?? overallAvg;
       if (baselineAvg != null) {
         mileageDeltaFromAvg = double.parse(
           (lastMileageLog.computedMileage! - baselineAvg).toStringAsFixed(2),
@@ -291,12 +324,15 @@ class AnalyticsAggregator {
         fastagRecharges.fold(0.0, (sum, f) => sum + f.amount);
     final double totalChallanSpend =
         challanRecords.fold(0.0, (sum, c) => sum + c.amount);
+    final double totalPucSpend =
+        pucRecords.fold(0.0, (sum, p) => sum + p.fee);
 
     final double totalOwnershipSpend = totalFuelSpend +
         totalServiceSpend +
         totalInsuranceSpend +
         totalFastagSpend +
-        totalChallanSpend;
+        totalChallanSpend +
+        totalPucSpend;
 
     final double? fuelCostPerKm = totalDistance > 0
         ? double.parse((totalFuelSpend / totalDistance).toStringAsFixed(2))
@@ -312,7 +348,6 @@ class AnalyticsAggregator {
           fuelLogs.last.filledAt.difference(fuelLogs.first.filledAt).inHours /
               24.0;
       if (spanDays >= 1.0) {
-        // Use fills with computed distance (excludes initial baseline fill) for accurate pace cost
         final paceFuelSpend =
             validMileageLogs.fold(0.0, (sum, l) => sum + l.amountPaid);
         usagePace = UsagePaceMetrics(
@@ -371,7 +406,7 @@ class AnalyticsAggregator {
       priceHistoryByFuel.putIfAbsent(log.fuelType, () => []).add(log);
     }
 
-    // Monthly & Yearly aggregation across all 5 cost categories
+    // Monthly & Yearly aggregation across all 6 ownership categories
     final Map<String, _MutableMonth> monthBuckets = {};
     final Map<int, _MutableYear> yearBuckets = {};
 
@@ -417,6 +452,13 @@ class AnalyticsAggregator {
       yearOf(ch.paidAt).challanSpend += ch.amount;
     }
 
+    for (final puc in pucRecords) {
+      if (puc.fee > 0) {
+        monthOf(puc.testDate).pucSpend += puc.fee;
+        yearOf(puc.testDate).pucSpend += puc.fee;
+      }
+    }
+
     final sortedMonths = monthBuckets.values.toList()
       ..sort((a, b) =>
           a.year != b.year ? a.year.compareTo(b.year) : a.month.compareTo(b.month));
@@ -430,6 +472,7 @@ class AnalyticsAggregator {
               insuranceSpend: double.parse(m.insuranceSpend.toStringAsFixed(2)),
               fastagSpend: double.parse(m.fastagSpend.toStringAsFixed(2)),
               challanSpend: double.parse(m.challanSpend.toStringAsFixed(2)),
+              pucSpend: double.parse(m.pucSpend.toStringAsFixed(2)),
               distanceKm: double.parse(m.distanceKm.toStringAsFixed(1)),
             ))
         .toList();
@@ -464,9 +507,11 @@ class AnalyticsAggregator {
       totalInsuranceSpend: double.parse(totalInsuranceSpend.toStringAsFixed(2)),
       totalFastagSpend: double.parse(totalFastagSpend.toStringAsFixed(2)),
       totalChallanSpend: double.parse(totalChallanSpend.toStringAsFixed(2)),
+      totalPucSpend: double.parse(totalPucSpend.toStringAsFixed(2)),
       fuelCostPerKm: fuelCostPerKm,
       totalCostPerKm: totalCostPerKm,
       latestInsurance: latestInsurance,
+      latestPuc: latestPuc,
       usagePace: usagePace,
       maintenanceTrackers: maintenanceTrackers,
       mileageTrendPoints: validMileageLogs,
@@ -480,6 +525,7 @@ class AnalyticsAggregator {
                 insuranceSpend: double.parse(y.insuranceSpend.toStringAsFixed(2)),
                 fastagSpend: double.parse(y.fastagSpend.toStringAsFixed(2)),
                 challanSpend: double.parse(y.challanSpend.toStringAsFixed(2)),
+                pucSpend: double.parse(y.pucSpend.toStringAsFixed(2)),
                 distanceKm: double.parse(y.distanceKm.toStringAsFixed(1)),
                 fillCount: y.fillCount,
                 serviceCount: y.serviceCount,
@@ -497,6 +543,7 @@ class _MutableMonth {
   double insuranceSpend = 0;
   double fastagSpend = 0;
   double challanSpend = 0;
+  double pucSpend = 0;
   double distanceKm = 0;
   _MutableMonth(this.year, this.month);
 }
@@ -508,6 +555,7 @@ class _MutableYear {
   double insuranceSpend = 0;
   double fastagSpend = 0;
   double challanSpend = 0;
+  double pucSpend = 0;
   double distanceKm = 0;
   int fillCount = 0;
   int serviceCount = 0;

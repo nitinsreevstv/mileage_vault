@@ -454,12 +454,15 @@ class _OwnershipSpendDonutCardState extends State<OwnershipSpendDonutCard> {
     final numFmt = NumberFormat('#,##0');
     final a = widget.analytics;
 
-    final allSlices = [
+   final allSlices = [
       _SpendSlice('Fuel', a.totalFuelSpend, cs.primary),
-      _SpendSlice('Service & Maintenance', a.totalServiceSpend, AppColors.amber500),
+      _SpendSlice(
+          'Service & Maintenance', a.totalServiceSpend, AppColors.amber500),
       _SpendSlice('Insurance', a.totalInsuranceSpend, AppColors.sky500),
       _SpendSlice('FASTag Recharges', a.totalFastagSpend, AppColors.violet500),
       _SpendSlice('Paid Challans', a.totalChallanSpend, AppColors.rose500),
+      if (a.totalPucSpend > 0)
+        _SpendSlice('PUC Fees', a.totalPucSpend, const Color(0xFF14B8A6)),
     ];
 
     final activeSlices = allSlices.where((s) => s.amount > 0).toList();

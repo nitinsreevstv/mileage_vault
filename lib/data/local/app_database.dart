@@ -97,6 +97,7 @@ class AppDatabase {
         ''');
 
         await _createV2Tables(db);
+        await _createV4Tables(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -104,6 +105,9 @@ class AppDatabase {
         }
         if (oldVersion < 3) {
           await _upgradeToV3(db);
+        }
+        if (oldVersion < 4) {
+          await _createV4Tables(db);
         }
       },
     );
@@ -210,5 +214,43 @@ class AppDatabase {
     if (!exists) {
       await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
     }
+  }
+  Future<void> _createV4Tables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS puc_records (
+        id TEXT PRIMARY KEY,
+        vehicle_id TEXT NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+        test_date INTEGER NOT NULL,
+        expiry_date INTEGER NOT NULL,
+        fee REAL NOT NULL DEFAULT 0,
+        certificate_number TEXT,
+        testing_center TEXT,
+        attachment_path TEXT,
+        notes TEXT
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_puc_vehicle_expiry
+      ON puc_records(vehicle_id, expiry_date DESC)
+    ''');
+
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS glovebox_documents (
+        id TEXT PRIMARY KEY,
+        doc_type TEXT NOT NULL,
+        vehicle_id TEXT REFERENCES vehicles(id) ON DELETE CASCADE,
+        document_number TEXT,
+        expiry_date INTEGER,
+        attachment_path TEXT,
+        notes TEXT,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS idx_glovebox_type_vehicle
+      ON glovebox_documents(doc_type, vehicle_id)
+    ''');
   }
 }

@@ -241,6 +241,27 @@ class BackupService {
       ].join(','));
     }
 
+    for (final u in (tables['puc_records'] ?? const [])) {
+      final dt = DateFormat('yyyy-MM-dd')
+          .format(DateTime.fromMillisecondsSinceEpoch(u['test_date'] as int));
+      final exp = DateFormat('yyyy-MM-dd')
+          .format(DateTime.fromMillisecondsSinceEpoch(u['expiry_date'] as int));
+      buf.writeln([
+        'PUC',
+        _csvEscape(vehicles[u['vehicle_id']] ?? ''),
+        dt,
+        '',
+        _csvEscape('PUC Exp: $exp${u['testing_center'] != null ? ' @ ${u['testing_center']}' : ''}'),
+        '',
+        u['fee'] ?? 0,
+        '',
+        '',
+        '',
+        '',
+        _csvEscape((u['certificate_number'] as String?) ?? ''),
+      ].join(','));
+    }
+
     final tempDir = await getTemporaryDirectory();
     final stamp = DateFormat('yyyyMMdd').format(DateTime.now());
     final csvFile = File(p.join(tempDir.path, 'MileageVault_Export_$stamp.csv'));

@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/fuel_log.dart';
 import '../../domain/entities/insurance_record.dart';
+import '../../domain/entities/puc_record.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/services/analytics_aggregator.dart';
 import '../providers/vault_providers.dart';
@@ -71,6 +72,13 @@ class DashboardScreen extends ConsumerWidget {
           if (analytics.latestInsurance != null &&
               analytics.latestInsurance!.status() != InsuranceStatus.active) ...[
             _InsuranceAlertBanner(policy: analytics.latestInsurance!),
+            const SizedBox(height: 12),
+          ],
+
+          // PUC Expiry Banner (if expiring within 30 days or already expired)
+          if (analytics.latestPuc != null &&
+              analytics.latestPuc!.status() != PucStatus.active) ...[
+            _PucAlertBanner(puc: analytics.latestPuc!),
             const SizedBox(height: 12),
           ],
 
@@ -306,6 +314,66 @@ class _InsuranceAlertBanner extends StatelessWidget {
   }
 }
 
+class _PucAlertBanner extends StatelessWidget {
+  final PucRecord puc;
+  const _PucAlertBanner({required this.puc});
+
+  @override
+  Widget build(BuildContext context) {
+    final isExpired = puc.status() == PucStatus.expired;
+    final days = puc.daysRemaining();
+    final color = isExpired ? AppColors.rose500 : AppColors.amber500;
+
+    final message = isExpired
+        ? 'PUC expired ${days.abs()} days ago (${DateFormat('dd MMM yyyy').format(puc.expiryDate)})'
+        : days == 0
+            ? 'PUC expires today!'
+            : 'PUC expires in $days days (${DateFormat('dd MMM yyyy').format(puc.expiryDate)})';
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withAlpha(28),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            isExpired
+                ? Icons.error_outline_rounded
+                : Icons.eco_rounded,
+            color: color,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'PUC Certificate${puc.certificateNumber != null ? ' (#${puc.certificateNumber})' : ''}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: color,
+                  ),
+                ),
+                Text(
+                  message,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SectionTitle extends StatelessWidget {
   final String title;
   final String trailing;
@@ -483,7 +551,7 @@ class _MonthlySpendChart extends StatelessWidget {
               _LegendDot(color: cs.primary, label: 'Fuel'),
               const _LegendDot(color: AppColors.amber500, label: 'Service'),
               const _LegendDot(
-                  color: AppColors.sky500, label: 'Ins / FASTag / Challan'),
+                  color: AppColors.sky500, label: 'Ins / PUC / FASTag / Challan'),
             ],
           ),
           const SizedBox(height: 12),

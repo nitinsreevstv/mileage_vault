@@ -3,6 +3,8 @@ import '../../domain/entities/challan_record.dart';
 import '../../domain/entities/fastag_recharge.dart';
 import '../../domain/entities/fuel_log.dart';
 import '../../domain/entities/insurance_record.dart';
+import '../../domain/entities/glovebox_document.dart';
+import '../../domain/entities/puc_record.dart';
 import '../../domain/entities/service_record.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/services/mileage_engine.dart';
@@ -328,9 +330,105 @@ Future<void> saveFuelLog(FuelLog log) async {
     await db.delete('fastag_recharges', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ---------------- PUC RECORDS ----------------
+
+  Future<List<PucRecord>> getPucRecords(String vehicleId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'puc_records',
+      where: 'vehicle_id = ?',
+      whereArgs: [vehicleId],
+      orderBy: 'expiry_date DESC',
+    );
+    return rows.map(PucRecord.fromMap).toList();
+  }
+
+  Future> getLatestPucPerVehicle() async {
+    final vehicles = await getVehicles();
+    final Map<Vehicle, PucRecord> latest = {};
+    for (final v in vehicles) {
+      final list = await getPucRecords(v.id);
+      if (list.isNotEmpty) {
+        latest[v] = list.first;
+      }
+    }
+    return latest;
+  }
+
+  Future<void> savePucRecord(PucRecord record) async {
+    final db = await _database.database;
+    await db.insert(
+      'puc_records',
+      record.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> deletePucRecord(String id) async {
+    final db = await _database.database;
+    await db.delete('puc_records', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ---------------- GLOVEBOX DOCUMENTS (RC & SINGLE DL) ----------------
+
+  Future<GloveboxDocument?> getVehicleRc(String vehicleId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'glovebox_documents',
+      where: 'doc_type = ? AND vehicle_id = ?',
+      whereArgs: [GloveboxDocType.rc.code, vehicleId],
+      orderBy: 'updated_at DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return GloveboxDocument.fromMap(rows.first);
+  }
+
+  Future<GloveboxDocument?> getDrivingLicense() async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'glovebox_documents',
+      where: 'doc_type = ?',
+      whereArgs: [GloveboxDocType.drivingLicense.code],
+      orderBy: 'updated_at DESC',
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return GloveboxDocument.fromMap(rows.first);
+  }
+
+  Future<void> saveGloveboxDocument(GloveboxDocument doc) async {
+    final db = await _database.database;
+    await db.transaction((txn) async {
+      if (doc.docType == GloveboxDocType.drivingLicense) {
+        await txn.delete(
+          'glovebox_documents',
+          where: 'doc_type = ?',
+          whereArgs: [GloveboxDocType.drivingLicense.code],
+        );
+      } else if (doc.vehicleId != null) {
+        await txn.delete(
+          'glovebox_documents',
+          where: 'doc_type = ? AND vehicle_id = ?',
+          whereArgs: [doc.docType.code, doc.vehicleId],
+        );
+      }
+      await txn.insert(
+        'glovebox_documents',
+        doc.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    });
+  }
+
+  Future<void> deleteGloveboxDocument(String id) async {
+    final db = await _database.database;
+    await db.delete('glovebox_documents', where: 'id = ?', whereArgs: [id]);
+  }
+
   // ---------------- FULL EXPORT / ATOMIC RESTORE (v1 & v2 compatible) ----------------
 
-  Future<Map<String, List<Map<String, dynamic>>>> exportAllTables() async {
+  Future>>> exportAllTables() async {
     final db = await _database.database;
     return {
       'vehicles': await db.query('vehicles'),
@@ -340,6 +438,8 @@ Future<void> saveFuelLog(FuelLog log) async {
       'insurance_records': await db.query('insurance_records'),
       'challan_records': await db.query('challan_records'),
       'fastag_recharges': await db.query('fastag_recharges'),
+      'puc_records': await db.query('puc_records'),
+      'glovebox_documents': await db.query('glovebox_documents'),
     };
   }
 
@@ -348,6 +448,8 @@ Future<void> saveFuelLog(FuelLog log) async {
   ) async {
     final db = await _database.database;
     await db.transaction((txn) async {
+      await txn.delete('glovebox_documents');
+      await txn.delete('puc_records');
       await txn.delete('fastag_recharges');
       await txn.delete('challan_records');
       await txn.delete('insurance_records');
@@ -377,6 +479,13 @@ Future<void> saveFuelLog(FuelLog log) async {
       }
       for (final t in (payload['fastag_recharges'] as List<dynamic>? ?? [])) {
         await txn.insert('fastag_recharges', Map<String, dynamic>.from(t as Map));
+      }
+      for (final u in (payload['puc_records'] as List<dynamic>? ?? [])) {
+        await txn.insert('puc_records', Map<String, dynamic>.from(u as Map));
+      }
+      for (final g in (payload['glovebox_documents'] as List<dynamic>? ?? [])) {
+        await txn.insert(
+            'glovebox_documents', Map<String, dynamic>.from(g as Map));
       }
     });
   }

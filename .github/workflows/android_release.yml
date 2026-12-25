@@ -30,11 +30,12 @@ jobs:
       - name: Bootstrap Android Runner (Preserve Hardened Config)
         run: |
           mkdir -p /tmp/mv_backup
-          cp android/app/src/main/AndroidManifest.xml /tmp/mv_backup/AndroidManifest.xml
+          cp -r android/app/src/main /tmp/mv_backup/main
           cp android/app/build.gradle.kts /tmp/mv_backup/build.gradle.kts
           cp android/app/proguard-rules.pro /tmp/mv_backup/proguard-rules.pro
           flutter create --platforms=android --org com.mileagevault .
-          cp /tmp/mv_backup/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          rm -rf android/app/src/main/kotlin/com/mileagevault/mileage_vault
+          cp -r /tmp/mv_backup/main/. android/app/src/main/
           cp /tmp/mv_backup/build.gradle.kts android/app/build.gradle.kts
           cp /tmp/mv_backup/proguard-rules.pro android/app/proguard-rules.pro
           rm -f test/widget_test.dart
