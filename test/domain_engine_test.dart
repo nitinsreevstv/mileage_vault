@@ -361,4 +361,174 @@ void main() {
       expect(snap.maintenanceTrackers.first.daysSinceChanged, 20);
     });
   });
+
+  group('3-Tier Hybrid MileageEngine', () {
+    test('Tier 1 chains partial fills between Full Tanks without double-counting distance', () {
+      final logs = [
+        FuelLog(
+          id: 'f1',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 1),
+          odometerKm: 1000,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 3000,
+          expectedQuantity: 30,
+          actualQuantity: 30,
+          isFullTank: true,
+        ),
+        FuelLog(
+          id: 'f2',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 10),
+          odometerKm: 1150,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 500,
+          expectedQuantity: 5,
+          actualQuantity: 5,
+          isFullTank: false,
+        ),
+        FuelLog(
+          id: 'f3',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 20),
+          odometerKm: 1350,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 1500,
+          expectedQuantity: 15,
+          actualQuantity: 15,
+          isFullTank: true,
+        ),
+      ];
+
+      final chain = MileageEngine.recalculateChain(logs);
+      expect(chain[0].computedMileage, isNull);
+      expect(chain[1].computedDistance, 150.0);
+      expect(chain[1].mileageAccuracy, MileageAccuracy.rolling);
+
+      // Cycle: 350 km / (5 + 15 L) = 17.5 km/L Exact; incremental distance stays 200 km
+      expect(chain[2].computedDistance, 200.0);
+      expect(chain[2].computedMileage, 17.5);
+      expect(chain[2].mileageAccuracy, MileageAccuracy.exact);
+      expect(chain[2].isMixedFuelInterval, isFalse);
+    });
+
+    test('Tier 2 estimates from tank % + capacity and falls back on noisy clamp', () {
+      final vehicle = Vehicle(
+        id: 'v1',
+        name: 'Baleno',
+        vehicleType: VehicleType.car,
+        primaryFuel: FuelType.petrol,
+        primaryTankCapacity: 40.0,
+        initialOdometer: 1000,
+        createdAt: DateTime(2026, 1, 1),
+      );
+
+      final logs = [
+        FuelLog(
+          id: 'g1',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 1),
+          odometerKm: 1000,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 2000,
+          expectedQuantity: 20,
+          actualQuantity: 20,
+          tankLevelAfterPct: 75,
+        ),
+        FuelLog(
+          id: 'g2',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 10),
+          odometerKm: 1200,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 1000,
+          expectedQuantity: 10,
+          actualQuantity: 10,
+          tankLevelAfterPct: 50,
+        ),
+        FuelLog(
+          id: 'g3',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 15),
+          odometerKm: 1260,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 500,
+          expectedQuantity: 5,
+          actualQuantity: 5,
+          tankLevelAfterPct: 75, // Implies -5L consumed -> triggers safety clamp
+        ),
+      ];
+
+      final chain = MileageEngine.recalculateChain(logs, vehicle: vehicle);
+      // g2: F_est = 10 + 40*(0.75-0.50) = 20L -> 200/20 = 10.0 km/L (Est.)
+      expect(chain[1].computedMileage, 10.0);
+      expect(chain[1].mileageAccuracy, MileageAccuracy.gaugeEstimate);
+
+      // g3: clamped -> falls back to Tier 3 rolling (60 / 5 = 12.0 km/L)
+      expect(chain[2].computedMileage, 12.0);
+      expect(chain[2].mileageAccuracy, MileageAccuracy.rolling);
+    });
+
+    test('Dual-fuel guard prevents false Exact tag when another fuel was filled in between', () {
+      final logs = [
+        FuelLog(
+          id: 'd1',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 1),
+          odometerKm: 1000,
+          fuelType: FuelType.cng,
+          fuelUnit: 'kg',
+          pricePerUnit: 80,
+          amountPaid: 640,
+          expectedQuantity: 8,
+          actualQuantity: 8,
+          isFullTank: true,
+        ),
+        FuelLog(
+          id: 'd2',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 5),
+          odometerKm: 1100,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 500,
+          expectedQuantity: 5,
+          actualQuantity: 5,
+          isFullTank: false,
+        ),
+        FuelLog(
+          id: 'd3',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 1, 12),
+          odometerKm: 1250,
+          fuelType: FuelType.cng,
+          fuelUnit: 'kg',
+          pricePerUnit: 80,
+          amountPaid: 560,
+          expectedQuantity: 7,
+          actualQuantity: 7,
+          isFullTank: true,
+        ),
+      ];
+
+      final chain = MileageEngine.recalculateChain(logs);
+      expect(chain[2].isMixedFuelInterval, isTrue);
+      expect(chain[2].mileageAccuracy, MileageAccuracy.rolling);
+      expect(chain[2].computedDistance, 150.0);
+      expect(chain[2].computedMileage, 21.43);
+    });
+  });
 }

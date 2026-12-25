@@ -33,6 +33,8 @@ class AppDatabase {
             registration_no TEXT,
             primary_fuel TEXT NOT NULL,
             secondary_fuel TEXT,
+            primary_tank_capacity REAL,
+            secondary_tank_capacity REAL,
             initial_odometer REAL NOT NULL,
             created_at INTEGER NOT NULL
           )
@@ -50,8 +52,11 @@ class AppDatabase {
             amount_paid REAL NOT NULL,
             expected_quantity REAL NOT NULL,
             actual_quantity REAL NOT NULL,
+            is_full_tank INTEGER NOT NULL DEFAULT 0,
+            tank_level_after_pct REAL,
             computed_distance REAL,
             computed_mileage REAL,
+            mileage_accuracy TEXT,
             is_mixed_fuel_interval INTEGER NOT NULL DEFAULT 0,
             station_name TEXT,
             notes TEXT
@@ -96,6 +101,9 @@ class AppDatabase {
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await _createV2Tables(db);
+        }
+        if (oldVersion < 3) {
+          await _upgradeToV3(db);
         }
       },
     );
@@ -156,5 +164,51 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_fastag_vehicle_time
       ON fastag_recharges(vehicle_id, recharged_at DESC)
     ''');
+  }
+
+  Future<void> _upgradeToV3(Database db) async {
+    await _addColumnIfMissing(
+      db,
+      'vehicles',
+      'primary_tank_capacity',
+      'REAL',
+    );
+    await _addColumnIfMissing(
+      db,
+      'vehicles',
+      'secondary_tank_capacity',
+      'REAL',
+    );
+    await _addColumnIfMissing(
+      db,
+      'fuel_logs',
+      'is_full_tank',
+      'INTEGER NOT NULL DEFAULT 0',
+    );
+    await _addColumnIfMissing(
+      db,
+      'fuel_logs',
+      'tank_level_after_pct',
+      'REAL',
+    );
+    await _addColumnIfMissing(
+      db,
+      'fuel_logs',
+      'mileage_accuracy',
+      'TEXT',
+    );
+  }
+
+  Future<void> _addColumnIfMissing(
+    Database db,
+    String table,
+    String column,
+    String definition,
+  ) async {
+    final cols = await db.rawQuery('PRAGMA table_info($table)');
+    final exists = cols.any((row) => row['name'] == column);
+    if (!exists) {
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
   }
 }

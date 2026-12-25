@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../core/theme/app_theme.dart';
+import '../../domain/entities/fuel_log.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/services/analytics_aggregator.dart';
 import 'vault_card.dart';
@@ -223,7 +224,15 @@ class ProKpiGrid extends StatelessWidget {
     final numFmt = NumberFormat('#,##0');
     final mileageDelta = analytics.mileageDeltaFromAvg;
     final momDelta = analytics.monthlySpendDeltaPct;
-
+    final lastAccuracy = analytics.mileageTrendPoints.isNotEmpty
+        ? analytics.mileageTrendPoints.last.mileageAccuracy
+        : null;
+    final Color? accColor = switch (lastAccuracy) {
+      MileageAccuracy.exact => AppColors.emerald600,
+      MileageAccuracy.gaugeEstimate => AppColors.amber500,
+      MileageAccuracy.rolling => AppColors.slate500,
+      null => null,
+    };
     return GridView.count(
       crossAxisCount: 2,
       shrinkWrap: true,
@@ -241,6 +250,8 @@ class ProKpiGrid extends StatelessWidget {
               ? '${mileageDelta >= 0 ? '▲ +' : '▼ '}${mileageDelta.toStringAsFixed(1)} vs avg'
               : null,
           badgePositive: mileageDelta != null ? mileageDelta >= 0 : null,
+          tagText: lastAccuracy?.label,
+          tagColor: accColor,
           icon: Icons.speed_rounded,
           accent: cs.primary,
         ),
@@ -295,6 +306,8 @@ class _ProKpiTile extends StatelessWidget {
   final String? subtitle;
   final String? badgeText;
   final bool? badgePositive;
+  final String? tagText;
+  final Color? tagColor;
   final IconData icon;
   final Color accent;
 
@@ -304,6 +317,8 @@ class _ProKpiTile extends StatelessWidget {
     this.subtitle,
     this.badgeText,
     this.badgePositive,
+    this.tagText,
+    this.tagColor,
     required this.icon,
     required this.accent,
   });
@@ -343,6 +358,26 @@ class _ProKpiTile extends StatelessWidget {
                   ),
                 ),
               ),
+              // Accuracy tag (Exact / Est. / Approx.)
+              if (tagText != null && tagColor != null) ...[
+                const SizedBox(width: 4),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: tagColor!.withAlpha(28),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: Text(
+                    tagText!,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                      color: tagColor,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
           Text(

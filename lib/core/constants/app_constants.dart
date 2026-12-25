@@ -1,8 +1,8 @@
 class AppConstants {
   static const String appName = 'MileageVault';
-  static const String appVersion = '1.1.0';
-  static const int dbVersion = 2;
-  static const int backupSchemaVersion = 2;
+  static const String appVersion = '1.2.0';
+  static const int dbVersion = 3;
+  static const int backupSchemaVersion = 3;
   static const int maxVehicles = 3;
 
   static const List<String> commonServiceParts = [

@@ -1,5 +1,23 @@
 import 'vehicle.dart';
 
+enum MileageAccuracy {
+  exact('EXACT', 'Exact'),
+  gaugeEstimate('ESTIMATED', 'Est.'),
+  rolling('ROLLING', 'Approx.');
+
+  final String code;
+  final String label;
+  const MileageAccuracy(this.code, this.label);
+
+  static MileageAccuracy? fromCode(String? code) {
+    if (code == null || code.isEmpty) return null;
+    for (final value in MileageAccuracy.values) {
+      if (value.code == code) return value;
+    }
+    return null;
+  }
+}
+
 class FuelLog {
   final String id;
   final String vehicleId;
@@ -11,8 +29,11 @@ class FuelLog {
   final double amountPaid;
   final double expectedQuantity;
   final double actualQuantity;
+  final bool isFullTank;
+  final double? tankLevelAfterPct;
   final double? computedDistance;
   final double? computedMileage;
+  final MileageAccuracy? mileageAccuracy;
   final bool isMixedFuelInterval;
   final String? stationName;
   final String? notes;
@@ -28,13 +49,17 @@ class FuelLog {
     required this.amountPaid,
     required this.expectedQuantity,
     required this.actualQuantity,
+    this.isFullTank = false,
+    this.tankLevelAfterPct,
     this.computedDistance,
     this.computedMileage,
+    this.mileageAccuracy,
     this.isMixedFuelInterval = false,
     this.stationName,
     this.notes,
   });
 
+  double? get effectiveTankPct => isFullTank ? 100.0 : tankLevelAfterPct;
   double get quantityDiscrepancy => actualQuantity - expectedQuantity;
   double get monetaryDiscrepancy => quantityDiscrepancy * pricePerUnit;
   bool get hasDiscrepancy => quantityDiscrepancy.abs() >= 0.02;
@@ -50,8 +75,11 @@ class FuelLog {
         'amount_paid': amountPaid,
         'expected_quantity': expectedQuantity,
         'actual_quantity': actualQuantity,
+        'is_full_tank': isFullTank ? 1 : 0,
+        'tank_level_after_pct': effectiveTankPct,
         'computed_distance': computedDistance,
         'computed_mileage': computedMileage,
+        'mileage_accuracy': mileageAccuracy?.code,
         'is_mixed_fuel_interval': isMixedFuelInterval ? 1 : 0,
         'station_name': stationName,
         'notes': notes,
@@ -68,8 +96,12 @@ class FuelLog {
         amountPaid: (map['amount_paid'] as num).toDouble(),
         expectedQuantity: (map['expected_quantity'] as num).toDouble(),
         actualQuantity: (map['actual_quantity'] as num).toDouble(),
+        isFullTank: (map['is_full_tank'] as int? ?? 0) == 1,
+        tankLevelAfterPct: (map['tank_level_after_pct'] as num?)?.toDouble(),
         computedDistance: (map['computed_distance'] as num?)?.toDouble(),
         computedMileage: (map['computed_mileage'] as num?)?.toDouble(),
+        mileageAccuracy:
+            MileageAccuracy.fromCode(map['mileage_accuracy'] as String?),
         isMixedFuelInterval: (map['is_mixed_fuel_interval'] as int? ?? 0) == 1,
         stationName: map['station_name'] as String?,
         notes: map['notes'] as String?,
@@ -84,8 +116,12 @@ class FuelLog {
     double? amountPaid,
     double? expectedQuantity,
     double? actualQuantity,
+    bool? isFullTank,
+    double? tankLevelAfterPct,
+    bool clearTankLevelAfterPct = false,
     double? computedDistance,
     double? computedMileage,
+    MileageAccuracy? mileageAccuracy,
     bool clearComputed = false,
     bool? isMixedFuelInterval,
     String? stationName,
@@ -102,10 +138,16 @@ class FuelLog {
       amountPaid: amountPaid ?? this.amountPaid,
       expectedQuantity: expectedQuantity ?? this.expectedQuantity,
       actualQuantity: actualQuantity ?? this.actualQuantity,
+      isFullTank: isFullTank ?? this.isFullTank,
+      tankLevelAfterPct: clearTankLevelAfterPct
+          ? null
+          : (tankLevelAfterPct ?? this.tankLevelAfterPct),
       computedDistance:
           clearComputed ? null : (computedDistance ?? this.computedDistance),
       computedMileage:
           clearComputed ? null : (computedMileage ?? this.computedMileage),
+      mileageAccuracy:
+          clearComputed ? null : (mileageAccuracy ?? this.mileageAccuracy),
       isMixedFuelInterval: isMixedFuelInterval ?? this.isMixedFuelInterval,
       stationName: stationName ?? this.stationName,
       notes: notes ?? this.notes,

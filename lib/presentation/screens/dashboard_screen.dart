@@ -379,8 +379,11 @@ class _MileageTrendChart extends StatelessWidget {
                     final log = points[idx];
                     final dt = DateFormat('dd MMM yy').format(log.filledAt);
                     final dist = (log.computedDistance ?? 0).toStringAsFixed(0);
+                    final accTag = log.mileageAccuracy != null
+                        ? ' [${log.mileageAccuracy!.label}]'
+                        : '';
                     return LineTooltipItem(
-                      '${log.computedMileage!.toStringAsFixed(1)} $distanceUnit/${log.fuelUnit}\n$dt • +$dist $distanceUnit',
+                      '${log.computedMileage!.toStringAsFixed(1)} $distanceUnit/${log.fuelUnit}$accTag\n$dt • +$dist $distanceUnit',
                       const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,

@@ -24,9 +24,11 @@ class AddFuelSheet extends ConsumerStatefulWidget {
 }
 
 class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
+  static const List<double> _tankPresets = [25, 50, 75, 90];
+
   final _formKey = GlobalKey<FormState>();
   final _odoCtrl = TextEditingController();
-  final _rateCtrl = TextEditingController();
+  final _priceCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
   final _actualQtyCtrl = TextEditingController();
   final _stationCtrl = TextEditingController();
@@ -35,6 +37,8 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
   late FuelType _selectedFuel;
   DateTime _filledAt = DateTime.now();
   bool _userEditedActualQty = false;
+  bool _isFullTank = false;
+  double? _tankLevelPct;
   bool _saving = false;
   String? _odometerError;
   String? _saveError;
@@ -42,18 +46,18 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
   @override
   void initState() {
     super.initState();
-    _selectedFuel = widget.vehicle.primaryFuel;
-    if (widget.lastLog != null && widget.lastLog!.fuelType == _selectedFuel) {
-      _rateCtrl.text = widget.lastLog!.pricePerUnit.toStringAsFixed(2);
+    final lastFuel = widget.lastLog?.fuelType;
+    if (lastFuel != null && widget.vehicle.supportedFuels.contains(lastFuel)) {
+      _selectedFuel = lastFuel;
+    } else {
+      _selectedFuel = widget.vehicle.primaryFuel;
     }
-    _rateCtrl.addListener(_recalculateExpected);
-    _amountCtrl.addListener(_recalculateExpected);
   }
 
   @override
   void dispose() {
     _odoCtrl.dispose();
-    _rateCtrl.dispose();
+    _priceCtrl.dispose();
     _amountCtrl.dispose();
     _actualQtyCtrl.dispose();
     _stationCtrl.dispose();
@@ -62,14 +66,13 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
   }
 
   void _recalculateExpected() {
-    final rate = double.tryParse(_rateCtrl.text.trim()) ?? 0;
-    final amount = double.tryParse(_amountCtrl.text.trim()) ?? 0;
-    final expected = PumpVerificationCalculator.calculateExpectedQuantity(
-      pricePerUnit: rate,
-      amountPaid: amount,
-    );
-    if (!_userEditedActualQty) {
-      _actualQtyCtrl.text = expected > 0 ? expected.toStringAsFixed(2) : '';
+    final price = double.tryParse(_priceCtrl.text.trim());
+    final amount = double.tryParse(_amountCtrl.text.trim());
+    if (price != null && price > 0 && amount != null && amount > 0) {
+      final expected = amount / price;
+      if (!_userEditedActualQty) {
+        _actualQtyCtrl.text = expected.toStringAsFixed(2);
+      }
     }
     setState(() {});
   }
@@ -102,40 +105,50 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final repo = ref.read(vaultRepositoryProvider);
+    final tickNotifier = ref.read(dataRefreshTickProvider.notifier);
+
     setState(() {
       _saving = true;
       _odometerError = null;
       _saveError = null;
     });
+
     try {
-      final rate = double.parse(_rateCtrl.text.trim());
+      final odo = double.parse(_odoCtrl.text.trim());
+      final price = double.parse(_priceCtrl.text.trim());
       final amount = double.parse(_amountCtrl.text.trim());
-      final expected = PumpVerificationCalculator.calculateExpectedQuantity(
-        pricePerUnit: rate,
-        amountPaid: amount,
-      );
-      final actual = double.parse(_actualQtyCtrl.text.trim());
+      final actualQty = double.parse(_actualQtyCtrl.text.trim());
+      final expectedQty = double.parse((amount / price).toStringAsFixed(2));
 
       final log = FuelLog(
         id: const Uuid().v4(),
         vehicleId: widget.vehicle.id,
         filledAt: _filledAt,
-        odometerKm: double.parse(_odoCtrl.text.trim()),
+        odometerKm: odo,
         fuelType: _selectedFuel,
         fuelUnit: _selectedFuel.defaultUnit,
-        pricePerUnit: rate,
+        pricePerUnit: price,
         amountPaid: amount,
-        expectedQuantity: expected,
-        actualQuantity: actual,
+        expectedQuantity: expectedQty,
+        actualQuantity: actualQty,
+        isFullTank: _isFullTank,
+        tankLevelAfterPct: _isFullTank ? 100.0 : _tankLevelPct,
         stationName: _stationCtrl.text.trim().isEmpty
             ? null
             : _stationCtrl.text.trim(),
         notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       );
 
-      await ref.read(vaultRepositoryProvider).saveFuelLog(log);
-      ref.read(dataRefreshTickProvider.notifier).state++;
-      if (mounted) Navigator.pop(context);
+      await repo.saveFuelLog(log);
+      tickNotifier.state++;
+      if (mounted) navigator.pop();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Fuel log saved successfully.')),
+      );
     } on OdometerValidationException catch (e) {
       if (mounted) {
         setState(() => _odometerError = e.message);
@@ -153,23 +166,35 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final cs = Theme.of(context).colorScheme;
-    final rate = double.tryParse(_rateCtrl.text.trim()) ?? 0;
-    final amount = double.tryParse(_amountCtrl.text.trim()) ?? 0;
-    final actual = double.tryParse(_actualQtyCtrl.text.trim()) ?? 0;
+    final unit = _selectedFuel.defaultUnit;
 
-    final verification = (rate > 0 && amount > 0)
+    final price = double.tryParse(_priceCtrl.text.trim());
+    final amount = double.tryParse(_amountCtrl.text.trim());
+    final actualQty = double.tryParse(_actualQtyCtrl.text.trim());
+
+    final pumpCheck = (price != null &&
+            price > 0 &&
+            amount != null &&
+            amount > 0 &&
+            actualQty != null &&
+            actualQty > 0)
         ? PumpVerificationCalculator.verify(
-            pricePerUnit: rate,
+            pricePerUnit: price,
             amountPaid: amount,
-            actualMeterQuantity: actual > 0 ? actual : 0,
+            actualMeterQuantity: actualQty,
           )
         : null;
+
+    final tankCap = widget.vehicle.tankCapacityFor(_selectedFuel);
+    final bool isOverCapacity = tankCap != null &&
+        actualQty != null &&
+        actualQty > (tankCap * 1.05);
 
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
-        top: 20,
+        top: 8,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
       child: Form(
@@ -187,7 +212,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                     style: Theme.of(context)
                         .textTheme
                         .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                        ?.copyWith(fontWeight: FontWeight.w800),
                   ),
                   TextButton.icon(
                     onPressed: () async {
@@ -214,7 +239,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                 ],
               ),
               if (widget.vehicle.isDualFuel) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 SegmentedButton<FuelType>(
                   segments: widget.vehicle.supportedFuels
                       .map((f) => ButtonSegment(
@@ -223,18 +248,18 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                           ))
                       .toList(),
                   selected: {_selectedFuel},
-                  onSelectionChanged: (set) {
+                  onSelectionChanged: (s) {
                     setState(() {
-                      _selectedFuel = set.first;
-                      _userEditedActualQty = false;
+                      _selectedFuel = s.first;
                     });
                   },
                 ),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               TextFormField(
                 controller: _odoCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 onChanged: (_) => _checkOdometerLive(),
                 decoration: InputDecoration(
                   labelText: 'Current Odometer (${settings.distanceUnit}) *',
@@ -255,12 +280,16 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                 children: [
                   Expanded(
                     child: TextFormField(
-                      controller: _rateCtrl,
+                      controller: _priceCtrl,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => _recalculateExpected(),
                       decoration: InputDecoration(
-                        labelText:
-                            'Fuel Rate (${settings.currencySymbol}/${_selectedFuel.defaultUnit}) *',
+                        labelText: 'Rate (${settings.currencySymbol}/$unit) *',
+                        hintText: widget.lastLog != null &&
+                                widget.lastLog!.fuelType == _selectedFuel
+                            ? widget.lastLog!.pricePerUnit.toStringAsFixed(2)
+                            : null,
                       ),
                       validator: (v) {
                         final val = double.tryParse((v ?? '').trim());
@@ -275,6 +304,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                       controller: _amountCtrl,
                       keyboardType:
                           const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => _recalculateExpected(),
                       decoration: InputDecoration(
                         labelText: 'Amount Paid (${settings.currencySymbol}) *',
                       ),
@@ -287,97 +317,195 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                   ),
                 ],
               ),
-              if (verification != null && verification.expectedQuantity > 0) ...[
-                const SizedBox(height: 14),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _actualQtyCtrl,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (v) {
+                  _userEditedActualQty = v.trim().isNotEmpty;
+                  setState(() {});
+                },
+                decoration: InputDecoration(
+                  labelText: 'Actual Pump Meter Quantity ($unit) *',
+                  helperText: pumpCheck != null
+                      ? 'Expected: ${pumpCheck.expectedQuantity.toStringAsFixed(2)} $unit'
+                      : 'Auto-calculated from Amount ÷ Rate; edit if pump meter differs',
+                ),
+                validator: (v) {
+                  final val = double.tryParse((v ?? '').trim());
+                  if (val == null || val <= 0) return 'Enter valid quantity';
+                  return null;
+                },
+              ),
+              if (pumpCheck != null &&
+                  pumpCheck.quantityDifference.abs() >= 0.02) ...[
+                const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: verification.isShortDispensed
-                        ? AppColors.rose500.withAlpha(24)
-                        : cs.primaryContainer.withAlpha(110),
-                    borderRadius: BorderRadius.circular(14),
+                    color: (pumpCheck.isShortDispensed
+                            ? AppColors.rose500
+                            : AppColors.emerald500)
+                        .withAlpha(24),
+                    borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: verification.isShortDispensed
+                      color: pumpCheck.isShortDispensed
                           ? AppColors.rose500
-                          : cs.primary,
+                          : AppColors.emerald500,
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          Icon(
-                            verification.isShortDispensed
-                                ? Icons.warning_amber_rounded
-                                : Icons.verified_rounded,
-                            size: 18,
-                            color: verification.isShortDispensed
-                                ? AppColors.rose500
-                                : cs.primary,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Pump Meter Verification',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: verification.isShortDispensed
-                                  ? AppColors.rose500
-                                  : cs.primary,
-                            ),
-                          ),
-                        ],
+                      Icon(
+                        pumpCheck.isShortDispensed
+                            ? Icons.warning_amber_rounded
+                            : Icons.check_circle_outline_rounded,
+                        size: 18,
+                        color: pumpCheck.isShortDispensed
+                            ? AppColors.rose500
+                            : AppColors.emerald600,
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Station meter should show: ${verification.expectedQuantity.toStringAsFixed(2)} ${_selectedFuel.defaultUnit}',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (verification.hasSignificantDiscrepancy && actual > 0) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Discrepancy: ${verification.quantityDifference >= 0 ? '+' : ''}${verification.quantityDifference.toStringAsFixed(2)} ${_selectedFuel.defaultUnit} '
-                          '(${verification.monetaryDifference >= 0 ? '+' : ''}${settings.currencySymbol}${verification.monetaryDifference.toStringAsFixed(2)})',
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          pumpCheck.isShortDispensed
+                              ? 'Short dispense: ${pumpCheck.quantityDifference.toStringAsFixed(2)} $unit (${settings.currencySymbol}${pumpCheck.monetaryDifference.abs().toStringAsFixed(1)} less)'
+                              : 'Pump bonus: +${pumpCheck.quantityDifference.toStringAsFixed(2)} $unit (+${settings.currencySymbol}${pumpCheck.monetaryDifference.abs().toStringAsFixed(1)})',
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: verification.isShortDispensed
+                            fontWeight: FontWeight.w700,
+                            color: pumpCheck.isShortDispensed
                                 ? AppColors.rose500
-                                : cs.primary,
+                                : AppColors.emerald600,
                           ),
                         ),
-                      ],
+                      ),
                     ],
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _actualQtyCtrl,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                onChanged: (_) {
-                  _userEditedActualQty = true;
-                  setState(() {});
-                },
-                decoration: InputDecoration(
-                  labelText:
-                      'Actual Pump Meter Quantity (${_selectedFuel.defaultUnit}) *',
-                  helperText: 'Auto-filled from rate & amount; edit if pump meter differs',
+              if (isOverCapacity) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.amber500.withAlpha(28),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.amber500),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.info_outline_rounded,
+                        size: 18,
+                        color: AppColors.amber500,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Quantity (${actualQty.toStringAsFixed(1)} $unit) exceeds your saved tank capacity (${tankCap.toStringAsFixed(1)} $unit). Double-check for a typo before saving.',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                validator: (v) {
-                  final val = double.tryParse((v ?? '').trim());
-                  if (val == null || val <= 0) return 'Enter dispensed quantity';
-                  return null;
-                },
+              ],
+              const SizedBox(height: 14),
+              // 3-Tier Accuracy Controls (Optional Full Tank + Optional Gauge % Presets)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withAlpha(140),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: cs.outline.withAlpha(150)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: _isFullTank,
+                      onChanged: (val) {
+                        setState(() {
+                          _isFullTank = val ?? false;
+                          if (_isFullTank) {
+                            _tankLevelPct = 100.0;
+                          } else if (_tankLevelPct == 100.0) {
+                            _tankLevelPct = null;
+                          }
+                        });
+                      },
+                      title: const Text(
+                        'Full Tank Fill (Optional)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: Text(
+                        _selectedFuel == FuelType.cng
+                            ? 'Filled to full pressure — averages accurately over consecutive fills'
+                            : 'Check when filled to auto-cut for Exact mileage',
+                        style:
+                            TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                      ),
+                    ),
+                    if (!_isFullTank) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Tank Level After Fill (Optional)',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: _tankPresets.map((pct) {
+                          final selected = _tankLevelPct == pct;
+                          return ChoiceChip(
+                            selected: selected,
+                            label: Text('${pct.toInt()}%'),
+                            onSelected: (isSelected) {
+                              setState(() {
+                                _tankLevelPct = isSelected ? pct : null;
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                      if (tankCap == null) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Tip: Add tank capacity under Backup → Garage to activate gauge % estimates.',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ],
+                ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _stationCtrl,
                 decoration: const InputDecoration(
-                  labelText: 'Petrol Station (Optional)',
+                  labelText: 'Fuel Station (Optional)',
+                  hintText: 'e.g., IndianOil, HP, Shell',
                 ),
               ),
               const SizedBox(height: 12),
@@ -385,6 +513,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                 controller: _notesCtrl,
                 decoration: const InputDecoration(
                   labelText: 'Notes (Optional)',
+                  hintText: 'e.g., Highway trip, AC on',
                 ),
               ),
               if (_odometerError != null || _saveError != null) ...[

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_constants.dart';
 import '../providers/vault_providers.dart';
 import '../widgets/vault_card.dart';
+import 'add_vehicle_sheet.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -199,10 +200,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   title: Text(v.name,
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                   subtitle: Text(
-                    '${v.vehicleType.label} • ${v.supportedFuels.map((f) => f.label).join(' + ')}',
+                    '${v.vehicleType.label} • ${v.supportedFuels.map((f) {
+                      final cap = v.tankCapacityFor(f);
+                      return cap != null
+                          ? '${f.label} (${cap.toStringAsFixed(cap == cap.roundToDouble() ? 0 : 1)} ${f.defaultUnit})'
+                          : f.label;
+                    }).join(' + ')}',
                   ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline_rounded),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Edit Vehicle & Tank Capacity',
+                        icon: const Icon(Icons.edit_outlined, size: 20),
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          builder: (_) => AddVehicleSheet(existingVehicle: v),
+                        ),
+                      ),
+                    ],
+                  ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline_rounded),
                     onPressed: () async {
                       final messenger = ScaffoldMessenger.of(context);
                       final repo = ref.read(vaultRepositoryProvider);

@@ -15,6 +15,8 @@ class VehicleGuard {
     required String name,
     required FuelType primaryFuel,
     FuelType? secondaryFuel,
+    double? primaryTankCapacity,
+    double? secondaryTankCapacity,
     required double initialOdometer,
   }) {
     if (currentVehicleCount >= AppConstants.maxVehicles) {
@@ -26,6 +28,8 @@ class VehicleGuard {
       name: name,
       primaryFuel: primaryFuel,
       secondaryFuel: secondaryFuel,
+      primaryTankCapacity: primaryTankCapacity,
+      secondaryTankCapacity: secondaryTankCapacity,
       initialOdometer: initialOdometer,
     );
   }
@@ -34,17 +38,30 @@ class VehicleGuard {
     required String name,
     required FuelType primaryFuel,
     FuelType? secondaryFuel,
+    double? primaryTankCapacity,
+    double? secondaryTankCapacity,
     required double initialOdometer,
   }) {
     if (name.trim().isEmpty) {
       throw const VehicleValidationException('Vehicle name is required.');
     }
     if (initialOdometer < 0) {
-      throw const VehicleValidationException('Odometer reading cannot be negative.');
+      throw const VehicleValidationException(
+          'Odometer reading cannot be negative.');
     }
     if (secondaryFuel != null && secondaryFuel == primaryFuel) {
       throw const VehicleValidationException(
         'Secondary fuel must be different from primary fuel.',
+      );
+    }
+    if (primaryTankCapacity != null && primaryTankCapacity <= 0) {
+      throw const VehicleValidationException(
+        'Primary tank capacity must be greater than zero.',
+      );
+    }
+    if (secondaryTankCapacity != null && secondaryTankCapacity <= 0) {
+      throw const VehicleValidationException(
+        'Secondary tank capacity must be greater than zero.',
       );
     }
   }

@@ -22,6 +22,18 @@ class VaultRepository {
     return rows.map(Vehicle.fromMap).toList();
   }
 
+Future<Vehicle?> getVehicleById(String vehicleId) async {
+    final db = await _database.database;
+    final rows = await db.query(
+      'vehicles',
+      where: 'id = ?',
+      whereArgs: [vehicleId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return Vehicle.fromMap(rows.first);
+  }
+
   Future<void> addVehicle(Vehicle vehicle) async {
     final existing = await getVehicles();
     VehicleGuard.validateCanAdd(
@@ -29,6 +41,8 @@ class VaultRepository {
       name: vehicle.name,
       primaryFuel: vehicle.primaryFuel,
       secondaryFuel: vehicle.secondaryFuel,
+      primaryTankCapacity: vehicle.primaryTankCapacity,
+      secondaryTankCapacity: vehicle.secondaryTankCapacity,
       initialOdometer: vehicle.initialOdometer,
     );
     final db = await _database.database;
@@ -44,6 +58,8 @@ class VaultRepository {
       name: vehicle.name,
       primaryFuel: vehicle.primaryFuel,
       secondaryFuel: vehicle.secondaryFuel,
+      primaryTankCapacity: vehicle.primaryTankCapacity,
+      secondaryTankCapacity: vehicle.secondaryTankCapacity,
       initialOdometer: vehicle.initialOdometer,
     );
     final db = await _database.database;
@@ -53,6 +69,28 @@ class VaultRepository {
       where: 'id = ?',
       whereArgs: [vehicle.id],
     );
+
+    // Recalculate existing logs in case tank capacity changed
+    final existingLogs = await getFuelLogs(vehicle.id);
+    if (existingLogs.isNotEmpty) {
+      final recalculated =
+          MileageEngine.recalculateChain(existingLogs, vehicle: vehicle);
+      await db.transaction((txn) async {
+        for (final item in recalculated) {
+          await txn.update(
+            'fuel_logs',
+            {
+              'computed_distance': item.computedDistance,
+              'computed_mileage': item.computedMileage,
+              'mileage_accuracy': item.mileageAccuracy?.code,
+              'is_mixed_fuel_interval': item.isMixedFuelInterval ? 1 : 0,
+            },
+            where: 'id = ?',
+            whereArgs: [item.id],
+          );
+        }
+      });
+    }
   }
 
   Future<void> deleteVehicle(String vehicleId) async {
@@ -73,7 +111,7 @@ class VaultRepository {
     return rows.map(FuelLog.fromMap).toList();
   }
 
-  Future<void> saveFuelLog(FuelLog log) async {
+Future<void> saveFuelLog(FuelLog log) async {
     final existing = await getFuelLogs(log.vehicleId);
     MileageEngine.validateOdometerOrder(
       existingLogs: existing,
@@ -82,11 +120,13 @@ class VaultRepository {
       editingLogId: log.id,
     );
 
+    final vehicle = await getVehicleById(log.vehicleId);
     final updatedList = [
       ...existing.where((e) => e.id != log.id),
       log,
     ];
-    final recalculated = MileageEngine.recalculateChain(updatedList);
+    final recalculated =
+        MileageEngine.recalculateChain(updatedList, vehicle: vehicle);
 
     final db = await _database.database;
     await db.transaction((txn) async {
@@ -101,6 +141,7 @@ class VaultRepository {
           {
             'computed_distance': item.computedDistance,
             'computed_mileage': item.computedMileage,
+            'mileage_accuracy': item.mileageAccuracy?.code,
             'is_mixed_fuel_interval': item.isMixedFuelInterval ? 1 : 0,
           },
           where: 'id = ?',
@@ -112,8 +153,10 @@ class VaultRepository {
 
   Future<void> deleteFuelLog(String vehicleId, String logId) async {
     final existing = await getFuelLogs(vehicleId);
+    final vehicle = await getVehicleById(vehicleId);
     final remaining = existing.where((e) => e.id != logId).toList();
-    final recalculated = MileageEngine.recalculateChain(remaining);
+    final recalculated =
+        MileageEngine.recalculateChain(remaining, vehicle: vehicle);
 
     final db = await _database.database;
     await db.transaction((txn) async {
@@ -124,6 +167,7 @@ class VaultRepository {
           {
             'computed_distance': item.computedDistance,
             'computed_mileage': item.computedMileage,
+            'mileage_accuracy': item.mileageAccuracy?.code,
             'is_mixed_fuel_interval': item.isMixedFuelInterval ? 1 : 0,
           },
           where: 'id = ?',

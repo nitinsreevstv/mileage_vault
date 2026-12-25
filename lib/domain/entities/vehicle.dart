@@ -41,6 +41,8 @@ class Vehicle {
   final String? registrationNo;
   final FuelType primaryFuel;
   final FuelType? secondaryFuel;
+  final double? primaryTankCapacity;
+  final double? secondaryTankCapacity;
   final double initialOdometer;
   final DateTime createdAt;
 
@@ -51,6 +53,8 @@ class Vehicle {
     this.registrationNo,
     required this.primaryFuel,
     this.secondaryFuel,
+    this.primaryTankCapacity,
+    this.secondaryTankCapacity,
     required this.initialOdometer,
     required this.createdAt,
   });
@@ -60,6 +64,12 @@ class Vehicle {
   List<FuelType> get supportedFuels =>
       isDualFuel ? [primaryFuel, secondaryFuel!] : [primaryFuel];
 
+  double? tankCapacityFor(FuelType fuel) {
+    if (fuel == primaryFuel) return primaryTankCapacity;
+    if (fuel == secondaryFuel) return secondaryTankCapacity;
+    return null;
+  }
+
   Map<String, dynamic> toMap() => {
         'id': id,
         'name': name,
@@ -67,6 +77,8 @@ class Vehicle {
         'registration_no': registrationNo,
         'primary_fuel': primaryFuel.code,
         'secondary_fuel': secondaryFuel?.code,
+        'primary_tank_capacity': primaryTankCapacity,
+        'secondary_tank_capacity': secondaryTankCapacity,
         'initial_odometer': initialOdometer,
         'created_at': createdAt.millisecondsSinceEpoch,
       };
@@ -80,6 +92,10 @@ class Vehicle {
         secondaryFuel: map['secondary_fuel'] != null
             ? FuelType.fromCode(map['secondary_fuel'] as String)
             : null,
+        primaryTankCapacity:
+            (map['primary_tank_capacity'] as num?)?.toDouble(),
+        secondaryTankCapacity:
+            (map['secondary_tank_capacity'] as num?)?.toDouble(),
         initialOdometer: (map['initial_odometer'] as num).toDouble(),
         createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
       );
@@ -91,6 +107,9 @@ class Vehicle {
     FuelType? primaryFuel,
     FuelType? secondaryFuel,
     bool clearSecondaryFuel = false,
+    double? primaryTankCapacity,
+    double? secondaryTankCapacity,
+    bool clearSecondaryTankCapacity = false,
     double? initialOdometer,
   }) {
     return Vehicle(
@@ -101,6 +120,10 @@ class Vehicle {
       primaryFuel: primaryFuel ?? this.primaryFuel,
       secondaryFuel:
           clearSecondaryFuel ? null : (secondaryFuel ?? this.secondaryFuel),
+      primaryTankCapacity: primaryTankCapacity ?? this.primaryTankCapacity,
+      secondaryTankCapacity: (clearSecondaryFuel || clearSecondaryTankCapacity)
+          ? null
+          : (secondaryTankCapacity ?? this.secondaryTankCapacity),
       initialOdometer: initialOdometer ?? this.initialOdometer,
       createdAt: createdAt,
     );
