@@ -197,8 +197,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: vehicles.map((v) {
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text(v.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  title: Text(
+                    v.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
                   subtitle: Text(
                     '${v.vehicleType.label} • ${v.supportedFuels.map((f) {
                       final cap = v.tankCapacityFor(f);
@@ -220,56 +222,58 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           builder: (_) => AddVehicleSheet(existingVehicle: v),
                         ),
                       ),
-                    ],
-                  ),
                       IconButton(
                         icon: const Icon(Icons.delete_outline_rounded),
-                    onPressed: () async {
-                      final messenger = ScaffoldMessenger.of(context);
-                      final repo = ref.read(vaultRepositoryProvider);
-                      final tickNotifier =
-                          ref.read(dataRefreshTickProvider.notifier);
+                        onPressed: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final repo = ref.read(vaultRepositoryProvider);
+                          final tickNotifier =
+                              ref.read(dataRefreshTickProvider.notifier);
 
-                      final confirm = await showDialog<bool>(
-                        context: context,
-                        builder: (dialogCtx) => AlertDialog(
-                          title: const Text('Delete Vehicle?'),
-                          content: Text(
-                            'Delete ${v.name} and all its fuel, service, insurance, challan, and FASTag records? This cannot be undone.',
-                          ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(dialogCtx, false),
-                              child: const Text('Cancel'),
+                          final confirm = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogCtx) => AlertDialog(
+                              title: const Text('Delete Vehicle?'),
+                              content: Text(
+                                'Delete ${v.name} and all its fuel, service, insurance, challan, and FASTag records? This cannot be undone.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogCtx, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogCtx, true),
+                                  child: const Text('Delete'),
+                                ),
+                              ],
                             ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(dialogCtx, true),
-                              child: const Text('Delete'),
-                            ),
-                          ],
-                        ),
-                      );
-                      if (confirm != true) return;
+                          );
+                          if (confirm != true) return;
 
-                      try {
-                        await repo.deleteVehicle(v.id);
-                        tickNotifier.state++;
-                        if (mounted) {
-                          await resyncInsuranceNotifications(ref);
-                        }
-                        messenger.showSnackBar(
-                          const SnackBar(
-                            content: Text('Vehicle deleted.'),
-                          ),
-                        );
-                      } catch (e) {
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text('Failed to delete vehicle: $e'),
-                          ),
-                        );
-                      }
-                    },
+                          try {
+                            await repo.deleteVehicle(v.id);
+                            tickNotifier.state++;
+                            if (mounted) {
+                              await resyncInsuranceNotifications(ref);
+                            }
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text('Vehicle deleted.'),
+                              ),
+                            );
+                          } catch (e) {
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text('Failed to delete vehicle: $e'),
+                              ),
+                            );
+                          }
+                        },
+                      ),
+                    ],
                   ),
                 );
               }).toList(),
