@@ -329,6 +329,7 @@ Future<void> saveFuelLog(FuelLog log) async {
     final db = await _database.database;
     await db.delete('fastag_recharges', where: 'id = ?', whereArgs: [id]);
   }
+  // ---------------- PUC RECORDS ----------------
 
   // ---------------- PUC RECORDS ----------------
 
@@ -426,7 +427,7 @@ Future<void> saveFuelLog(FuelLog log) async {
     await db.delete('glovebox_documents', where: 'id = ?', whereArgs: [id]);
   }
 
-  // ---------------- FULL EXPORT / ATOMIC RESTORE (v1 & v2 compatible) ----------------
+  // ---------------- FULL EXPORT / ATOMIC RESTORE ----------------
 
   Future>>> exportAllTables() async {
     final db = await _database.database;
@@ -465,7 +466,8 @@ Future<void> saveFuelLog(FuelLog log) async {
         await txn.insert('fuel_logs', Map<String, dynamic>.from(f as Map));
       }
       for (final s in (payload['service_records'] as List<dynamic>? ?? [])) {
-        await txn.insert('service_records', Map<String, dynamic>.from(s as Map));
+        await txn.insert(
+            'service_records', Map<String, dynamic>.from(s as Map));
       }
       for (final p in (payload['service_parts'] as List<dynamic>? ?? [])) {
         await txn.insert('service_parts', Map<String, dynamic>.from(p as Map));
@@ -475,10 +477,12 @@ Future<void> saveFuelLog(FuelLog log) async {
             'insurance_records', Map<String, dynamic>.from(i as Map));
       }
       for (final c in (payload['challan_records'] as List<dynamic>? ?? [])) {
-        await txn.insert('challan_records', Map<String, dynamic>.from(c as Map));
+        await txn.insert(
+            'challan_records', Map<String, dynamic>.from(c as Map));
       }
       for (final t in (payload['fastag_recharges'] as List<dynamic>? ?? [])) {
-        await txn.insert('fastag_recharges', Map<String, dynamic>.from(t as Map));
+        await txn.insert(
+            'fastag_recharges', Map<String, dynamic>.from(t as Map));
       }
       for (final u in (payload['puc_records'] as List<dynamic>? ?? [])) {
         await txn.insert('puc_records', Map<String, dynamic>.from(u as Map));
