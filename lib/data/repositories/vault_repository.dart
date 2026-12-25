@@ -11,6 +11,11 @@ import '../../domain/services/mileage_engine.dart';
 import '../../domain/services/vehicle_guard.dart';
 import '../local/app_database.dart';
 
+typedef DbRow = Map<String, dynamic>;
+typedef VehiclePucMap = Map<Vehicle, PucRecord>;
+typedef TableExportMap = Map<String, List<DbRow>>;
+
+
 class VaultRepository {
   final AppDatabase _database;
 
@@ -344,7 +349,7 @@ Future<void> saveFuelLog(FuelLog log) async {
     return rows.map(PucRecord.fromMap).toList();
   }
 
-  Future> getLatestPucPerVehicle() async {
+  Future<VehiclePucMap> getLatestPucPerVehicle() async {
     final vehicles = await getVehicles();
     final Map<Vehicle, PucRecord> latest = {};
     for (final v in vehicles) {
@@ -429,7 +434,7 @@ Future<void> saveFuelLog(FuelLog log) async {
 
   // ---------------- FULL EXPORT / ATOMIC RESTORE ----------------
 
-  Future>>> exportAllTables() async {
+  Future<TableExportMap> exportAllTables() async {
     final db = await _database.database;
     return {
       'vehicles': await db.query('vehicles'),
