@@ -34,6 +34,7 @@ jobs:
           cp android/app/build.gradle.kts /tmp/mv_backup/build.gradle.kts
           cp android/app/proguard-rules.pro /tmp/mv_backup/proguard-rules.pro
           flutter create --platforms=android --org com.mileagevault .
+          rm -f android/app/build.gradle
           rm -rf android/app/src/main/kotlin/com/mileagevault/mileage_vault
           cp -r /tmp/mv_backup/main/. android/app/src/main/
           cp /tmp/mv_backup/build.gradle.kts android/app/build.gradle.kts
