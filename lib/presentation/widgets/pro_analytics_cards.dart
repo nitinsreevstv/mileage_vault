@@ -6,8 +6,10 @@ import '../../domain/entities/fuel_log.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/services/analytics_aggregator.dart';
 import 'vault_card.dart';
+import 'vault_motion.dart';
 
 /// 1. Hero Vehicle Summary Card
+/// 1. Hero Vehicle Summary Card (Animated Gauge Ring + Shimmer + Rolling Numbers)
 class HeroVehicleCard extends StatelessWidget {
   final Vehicle vehicle;
   final VehicleAnalyticsSnapshot analytics;
@@ -24,145 +26,179 @@ class HeroVehicleCard extends StatelessWidget {
     required this.distanceUnit,
   });
 
+  double _gaugeProgress(double? avg) {
+    if (avg == null || avg <= 0) return 0.0;
+    final double maxScale;
+    if (vehicle.vehicleType.code != 'CAR') {
+      maxScale = 70.0;
+    } else if (vehicle.primaryFuel == FuelType.cng) {
+      maxScale = 35.0;
+    } else {
+      maxScale = 28.0;
+    }
+    return (avg / maxScale).clamp(0.12, 1.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final numFmt = NumberFormat('#,##0');
     final odo = analytics.latestOdometerKm ?? vehicle.initialOdometer;
+    final avg = analytics.overallAverageMileage;
     final delta = analytics.mileageDeltaFromAvg;
     final fuelUnit =
         analytics.lastFillFuelType?.defaultUnit ?? vehicle.primaryFuel.defaultUnit;
 
-    return VaultCard(
-      padding: const EdgeInsets.all(18),
-      gradient: const LinearGradient(
-        colors: [AppColors.slate900, AppColors.emerald900],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderColor: AppColors.emerald600.withAlpha(110),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(9),
-                decoration: BoxDecoration(
-                  color: Colors.white.withAlpha(24),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  vehicle.vehicleType.code == 'CAR'
-                      ? Icons.directions_car_rounded
-                      : Icons.two_wheeler_rounded,
-                  color: AppColors.emerald400,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      vehicle.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        vehicle.supportedFuels.map((f) => f.label).join(' + '),
-                        if (vehicle.registrationNo != null &&
-                            vehicle.registrationNo!.isNotEmpty)
-                          vehicle.registrationNo!,
-                      ].join('  •  '),
-                      style: const TextStyle(
-                        color: AppColors.slate200,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (delta != null)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: (delta >= 0
-                            ? AppColors.emerald500
-                            : AppColors.rose500)
-                        .withAlpha(48),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: (delta >= 0
-                              ? AppColors.emerald400
-                              : AppColors.rose500)
-                          .withAlpha(180),
-                    ),
-                  ),
-                  child: Text(
-                    '${delta >= 0 ? '▲ +' : '▼ '}${delta.toStringAsFixed(1)} $distanceUnit/$fuelUnit',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: delta >= 0
-                          ? AppColors.emerald100
-                          : const Color(0xFFFFE4E6),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.black.withAlpha(55),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
+    return AmbientCardShimmer(
+      borderRadius: 18,
+      child: VaultCard(
+        padding: const EdgeInsets.all(18),
+        gradient: const LinearGradient(
+          colors: [AppColors.slate900, AppColors.emerald900],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderColor: AppColors.emerald600.withAlpha(130),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
+                EmeraldGaugeRing(
+                  progress: _gaugeProgress(avg),
+                  valueText: avg != null ? avg.toStringAsFixed(1) : '--',
+                  unitText: '$distanceUnit/${vehicle.primaryFuel.defaultUnit}',
+                  size: 76,
+                ),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: _HeroMetric(
-                    label: 'Odometer',
-                    value: '${numFmt.format(odo.round())} $distanceUnit',
-                  ),
-                ),
-                Container(
-                  width: 1,
-                  height: 30,
-                  color: Colors.white.withAlpha(32),
-                ),
-                Expanded(
-                  child: _HeroMetric(
-                    label: 'Spend (${timeframe.label})',
-                    value: '$currency${numFmt.format(analytics.totalSpend.round())}',
-                  ),
-                ),
-                Container(
-                  width: 1,
-                  height: 30,
-                  color: Colors.white.withAlpha(32),
-                ),
-                Expanded(
-                  child: _HeroMetric(
-                    label: 'Driven (${timeframe.label})',
-                    value:
-                        '${numFmt.format(analytics.totalDistanceKm.round())} $distanceUnit',
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            vehicle.vehicleType.code == 'CAR'
+                                ? Icons.directions_car_rounded
+                                : Icons.two_wheeler_rounded,
+                            color: AppColors.emerald400,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              vehicle.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        [
+                          vehicle.supportedFuels.map((f) => f.label).join(' + '),
+                          if (vehicle.registrationNo != null &&
+                              vehicle.registrationNo!.isNotEmpty)
+                            vehicle.registrationNo!,
+                        ].join('  •  '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.slate200,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      if (delta != null) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (delta >= 0
+                                    ? AppColors.emerald500
+                                    : AppColors.rose500)
+                                .withAlpha(48),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: (delta >= 0
+                                      ? AppColors.emerald400
+                                      : AppColors.rose500)
+                                  .withAlpha(180),
+                            ),
+                          ),
+                          child: Text(
+                            '${delta >= 0 ? '▲ +' : '▼ '}${delta.toStringAsFixed(1)} $distanceUnit/$fuelUnit vs avg',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: delta >= 0
+                                  ? AppColors.emerald100
+                                  : const Color(0xFFFFE4E6),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.black.withAlpha(55),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _HeroMetric(
+                      label: 'Odometer',
+                      value: odo,
+                      begin: odo > 100 ? odo * 0.92 : 0,
+                      formatter: (v) =>
+                          '${numFmt.format(v.round())} $distanceUnit',
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 30,
+                    color: Colors.white.withAlpha(32),
+                  ),
+                  Expanded(
+                    child: _HeroMetric(
+                      label: 'Spend (${timeframe.label})',
+                      value: analytics.totalSpend,
+                      formatter: (v) => '$currency${numFmt.format(v.round())}',
+                    ),
+                  ),
+                  Container(
+                    width: 1,
+                    height: 30,
+                    color: Colors.white.withAlpha(32),
+                  ),
+                  Expanded(
+                    child: _HeroMetric(
+                      label: 'Driven (${timeframe.label})',
+                      value: analytics.totalDistanceKm,
+                      formatter: (v) =>
+                          '${numFmt.format(v.round())} $distanceUnit',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -170,8 +206,16 @@ class HeroVehicleCard extends StatelessWidget {
 
 class _HeroMetric extends StatelessWidget {
   final String label;
-  final String value;
-  const _HeroMetric({required this.label, required this.value});
+  final double value;
+  final double? begin;
+  final String Function(double) formatter;
+
+  const _HeroMetric({
+    required this.label,
+    required this.value,
+    this.begin,
+    required this.formatter,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -188,10 +232,11 @@ class _HeroMetric extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 3),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        RollingCounter(
+          value: value,
+          begin: begin,
+          formatter: formatter,
+          textAlign: TextAlign.center,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 14,
@@ -624,6 +669,7 @@ class _OwnershipSpendDonutCardState extends State<OwnershipSpendDonutCard> {
 }
 
 /// 4. Usage Pace Card (Daily Drive, Refill Interval, Estimated Monthly Fuel Cost)
+/// 4. Usage Pace Card (Daily Drive, Refill Interval, Estimated Monthly Fuel Cost)
 class UsagePaceCard extends StatelessWidget {
   final UsagePaceMetrics? pace;
   final String currency;
@@ -661,7 +707,8 @@ class UsagePaceCard extends StatelessWidget {
                   icon: Icons.route_rounded,
                   color: AppColors.emerald500,
                   label: 'Daily Drive',
-                  value: '${pace!.avgKmPerDay.toStringAsFixed(1)} $distanceUnit',
+                  value: pace!.avgKmPerDay,
+                  formatter: (v) => '${v.toStringAsFixed(1)} $distanceUnit',
                 ),
               ),
               Expanded(
@@ -669,7 +716,8 @@ class UsagePaceCard extends StatelessWidget {
                   icon: Icons.schedule_rounded,
                   color: AppColors.sky500,
                   label: 'Refill Cycle',
-                  value: '${pace!.avgDaysBetweenFills.toStringAsFixed(0)} days',
+                  value: pace!.avgDaysBetweenFills,
+                  formatter: (v) => '${v.toStringAsFixed(0)} days',
                 ),
               ),
               Expanded(
@@ -677,8 +725,8 @@ class UsagePaceCard extends StatelessWidget {
                   icon: Icons.payments_rounded,
                   color: AppColors.amber500,
                   label: 'Est. Monthly Fuel',
-                  value:
-                      '$currency${numFmt.format(pace!.estimatedMonthlyFuelCost.round())}',
+                  value: pace!.estimatedMonthlyFuelCost,
+                  formatter: (v) => '$currency${numFmt.format(v.round())}',
                 ),
               ),
             ],
@@ -698,13 +746,15 @@ class _PaceColumn extends StatelessWidget {
   final IconData icon;
   final Color color;
   final String label;
-  final String value;
+  final double value;
+  final String Function(double) formatter;
 
   const _PaceColumn({
     required this.icon,
     required this.color,
     required this.label,
     required this.value,
+    required this.formatter,
   });
 
   @override
@@ -715,10 +765,9 @@ class _PaceColumn extends StatelessWidget {
       children: [
         Icon(icon, size: 18, color: color),
         const SizedBox(height: 6),
-        Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        RollingCounter(
+          value: value,
+          formatter: formatter,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 2),
@@ -732,6 +781,7 @@ class _PaceColumn extends StatelessWidget {
     );
   }
 }
+
 /// 5. "Since Last Changed" Maintenance Tracker
 class MaintenanceTrackerCard extends StatelessWidget {
   final List<PartMaintenanceStatus> trackers;

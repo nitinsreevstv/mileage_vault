@@ -7,6 +7,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/vehicle.dart';
 import '../providers/vault_providers.dart';
+import '../widgets/vault_motion.dart';
 import 'add_challan_sheet.dart';
 import 'add_fastag_sheet.dart';
 import 'add_fuel_sheet.dart';
@@ -543,10 +544,59 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           const SizedBox(width: 6),
         ],
       ),
-      body: screens[_tabIndex],
+      body: AnimatedSwitcher(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, animation) {
+          final slide = Tween<Offset>(
+            begin: const Offset(0, 0.025),
+            end: Offset.zero,
+          ).animate(animation);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(position: slide, child: child),
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey(_tabIndex),
+          child: screens[_tabIndex],
+        ),
+      ),
       floatingActionButton: activeVehicle != null && _tabIndex < 3
           ? FloatingActionButton.extended(
               onPressed: () {
+                floatingActionButton: activeVehicle != null && _tabIndex < 3
+       ? TactileBounce(
+           pressedScale: 0.94,
+           child: FloatingActionButton.extended(
+             onPressed: () {
+               VaultHaptics.tap();
+               if (_tabIndex == 2) {
+                 _showAddRecordPicker(context, activeVehicle);
+               } else {
+                 showModalBottomSheet<void>(
+                   context: context,
+                   isScrollControlled: true,
+                   useSafeArea: true,
+                   builder: (_) => AddFuelSheet(
+                     vehicle: activeVehicle,
+                     lastLog: fuelLogs.isNotEmpty ? fuelLogs.first : null,
+                   ),
+                 );
+               }
+             },
+             icon: Icon(
+               _tabIndex == 2
+                   ? Icons.add_rounded
+                   : Icons.local_gas_station_rounded,
+             ),
+             label: Text(_tabIndex == 2 ? 'Add Record' : 'Log Fuel'),
+           ),
+         )
+       : null,
                 if (_tabIndex == 2) {
                   _showAddRecordPicker(context, activeVehicle);
                 } else {
@@ -577,8 +627,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         ),
         child: NavigationBar(
           selectedIndex: _tabIndex,
-          onDestinationSelected: (i) => setState(() => _tabIndex = i),
-          destinations: const [
+          onDestinationSelected: (i) {
+              if (i != _tabIndex) VaultHaptics.select();
+              setState(() => _tabIndex = i);
+            },          
+            destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home_rounded),

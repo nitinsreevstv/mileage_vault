@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'vault_motion.dart';
 
 class VaultCard extends StatelessWidget {
   final Widget child;
@@ -52,13 +53,18 @@ class VaultCard extends StatelessWidget {
     );
 
     if (onTap == null) return content;
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
+    return TactileBounce(
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: content,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () {
+            VaultHaptics.tap();
+            onTap!();
+          },
+          child: content,
+        ),
       ),
     );
   }

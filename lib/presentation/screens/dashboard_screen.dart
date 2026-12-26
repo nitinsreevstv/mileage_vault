@@ -11,6 +11,7 @@ import '../../domain/services/analytics_aggregator.dart';
 import '../providers/vault_providers.dart';
 import '../widgets/pro_analytics_cards.dart';
 import '../widgets/vault_card.dart';
+import '../widgets/vault_motion.dart';
 import '../widgets/vehicle_selector_bar.dart';
 import 'add_vehicle_sheet.dart';
 import 'analytics_customize_screen.dart';
@@ -84,46 +85,65 @@ class DashboardScreen extends ConsumerWidget {
             const SizedBox(height: 12),
           ],
 
-          // Timeframe Filter
+// Timeframe Filter
           SegmentedButton<AnalyticsTimeframe>(
             segments: AnalyticsTimeframe.values
                 .map((t) => ButtonSegment(value: t, label: Text(t.label)))
                 .toList(),
             selected: {timeframe},
-            onSelectionChanged: (s) =>
-                ref.read(analyticsTimeframeProvider.notifier).state = s.first,
+            onSelectionChanged: (s) {
+              VaultHaptics.select();
+              ref.read(analyticsTimeframeProvider.notifier).state = s.first;
+            },
           ),
           const SizedBox(height: 14),
 
           // 1. Hero Vehicle Summary Card (always pinned on Home)
-          HeroVehicleCard(
-            vehicle: activeVehicle,
-            analytics: analytics,
-            timeframe: timeframe,
-            currency: settings.currencySymbol,
-            distanceUnit: settings.distanceUnit,
+          StaggeredEntrance(
+            key: ValueKey('hero_${activeVehicle.id}'),
+            index: 0,
+            child: HeroVehicleCard(
+              vehicle: activeVehicle,
+              analytics: analytics,
+              timeframe: timeframe,
+              currency: settings.currencySymbol,
+              distanceUnit: settings.distanceUnit,
+            ),
           ),
           const SizedBox(height: 14),
 
           // 2. Pro KPI Grid with Delta Badges
           if (visible.contains(HomeAnalyticsWidget.kpiGrid)) ...[
-            ProKpiGrid(
-              vehicle: activeVehicle,
-              analytics: analytics,
-              currency: settings.currencySymbol,
-              distanceUnit: settings.distanceUnit,
+            StaggeredEntrance(
+              key: ValueKey('kpi_${activeVehicle.id}'),
+              index: 1,
+              child: ProKpiGrid(
+                vehicle: activeVehicle,
+                analytics: analytics,
+                currency: settings.currencySymbol,
+                distanceUnit: settings.distanceUnit,
+              ),
             ),
             const SizedBox(height: 16),
           ],
 
           // 3. Usage Pace Card (ON by default)
           if (visible.contains(HomeAnalyticsWidget.usagePace)) ...[
-            const _SectionTitle('Usage Pace', 'Driving & Refill Rhythm'),
-            const SizedBox(height: 8),
-            UsagePaceCard(
-              pace: analytics.usagePace,
-              currency: settings.currencySymbol,
-              distanceUnit: settings.distanceUnit,
+            StaggeredEntrance(
+              key: ValueKey('pace_${activeVehicle.id}'),
+              index: 2,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const _SectionTitle('Usage Pace', 'Driving & Refill Rhythm'),
+                  const SizedBox(height: 8),
+                  UsagePaceCard(
+                    pace: analytics.usagePace,
+                    currency: settings.currencySymbol,
+                    distanceUnit: settings.distanceUnit,
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
           ],

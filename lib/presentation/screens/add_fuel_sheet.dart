@@ -8,6 +8,7 @@ import '../../domain/entities/vehicle.dart';
 import '../../domain/services/mileage_engine.dart';
 import '../../domain/services/pump_verification_calculator.dart';
 import '../providers/vault_providers.dart';
+import '../widgets/vault_motion.dart';
 
 class AddFuelSheet extends ConsumerStatefulWidget {
   final Vehicle vehicle;
@@ -103,12 +104,14 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     }
   }
 
-  Future<void> _submit() async {
+Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final messenger = ScaffoldMessenger.of(context);
+    final overlay = Overlay.of(context, rootOverlay: true);
     final navigator = Navigator.of(context);
     final repo = ref.read(vaultRepositoryProvider);
+    final settings = ref.read(settingsProvider);
+    final previousAvg = ref.read(activeAnalyticsProvider).overallAverageMileage;
     final tickNotifier = ref.read(dataRefreshTickProvider.notifier);
 
     setState(() {
@@ -144,10 +147,41 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
       );
 
       await repo.saveFuelLog(log);
+      final updatedLogs = await repo.getFuelLogs(widget.vehicle.id);
+      FuelLog? savedLog;
+      for (final item in updatedLogs) {
+        if (item.id == log.id) {
+          savedLog = item;
+          break;
+        }
+      }
+
       tickNotifier.state++;
       if (mounted) navigator.pop();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Fuel log saved successfully.')),
+
+      final String headline;
+      final String subtitle;
+      if (savedLog?.computedMileage != null) {
+        final m = savedLog!.computedMileage!;
+        final dist = (savedLog.computedDistance ?? 0).toStringAsFixed(0);
+        headline = '$m ${settings.distanceUnit}/${savedLog.fuelUnit}';
+        if (previousAvg != null) {
+          final diff = m - previousAvg;
+          subtitle =
+              '${diff >= 0 ? '▲ +' : '▼ '}${diff.toStringAsFixed(1)} vs avg • +$dist ${settings.distanceUnit}';
+        } else {
+          subtitle = 'Fuel logged • +$dist ${settings.distanceUnit}';
+        }
+      } else {
+        headline = 'Fuel Logged!';
+        subtitle =
+            '${NumberFormat('#,##0').format(odo.round())} ${settings.distanceUnit} • ${settings.currencySymbol}${amount.toStringAsFixed(0)}';
+      }
+
+      FuelCelebrationOverlay.show(
+        overlay: overlay,
+        headline: headline,
+        subtitle: subtitle,
       );
     } on OdometerValidationException catch (e) {
       if (mounted) {
