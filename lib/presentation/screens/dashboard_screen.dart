@@ -95,7 +95,7 @@ class DashboardScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 14),
 
-          // 1. Hero Vehicle Summary Card
+          // 1. Hero Vehicle Summary Card (always pinned on Home)
           HeroVehicleCard(
             vehicle: activeVehicle,
             analytics: analytics,
@@ -285,47 +285,6 @@ class DashboardScreen extends ConsumerWidget {
               label: const Text('Customize Home Analytics'),
             ),
           ),
-
-          // Yearly Summary Table
-          if (analytics.yearlyMetrics.isNotEmpty) ...[
-            const _SectionTitle('Yearly Summary', 'All Ownership Costs'),
-            const SizedBox(height: 8),
-            VaultCard(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: analytics.yearlyMetrics.map((y) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 54,
-                          child: Text(
-                            '${y.year}',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            '${y.distanceKm.toStringAsFixed(0)} ${settings.distanceUnit} • ${y.fillCount} fills • ${y.serviceCount} srv',
-                            style: TextStyle(
-                                fontSize: 12, color: cs.onSurfaceVariant),
-                          ),
-                        ),
-                        Text(
-                          '${settings.currencySymbol}${y.totalSpend.toStringAsFixed(0)}',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: cs.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ],
         ],
       ],
     );
@@ -418,9 +377,7 @@ class _PucAlertBanner extends StatelessWidget {
       child: Row(
         children: [
           Icon(
-            isExpired
-                ? Icons.error_outline_rounded
-                : Icons.eco_rounded,
+            isExpired ? Icons.error_outline_rounded : Icons.eco_rounded,
             color: color,
           ),
           const SizedBox(width: 10),
@@ -525,11 +482,8 @@ class _MileageTrendChart extends StatelessWidget {
                     final log = points[idx];
                     final dt = DateFormat('dd MMM yy').format(log.filledAt);
                     final dist = (log.computedDistance ?? 0).toStringAsFixed(0);
-                    final accTag = log.mileageAccuracy != null
-                        ? ' [${log.mileageAccuracy!.label}]'
-                        : '';
                     return LineTooltipItem(
-                      '${log.computedMileage!.toStringAsFixed(1)} $distanceUnit/${log.fuelUnit}$accTag\n$dt • +$dist $distanceUnit',
+                      '${log.computedMileage!.toStringAsFixed(1)} $distanceUnit/${log.fuelUnit}\n$dt • +$dist $distanceUnit',
                       const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
@@ -629,7 +583,8 @@ class _MonthlySpendChart extends StatelessWidget {
               _LegendDot(color: cs.primary, label: 'Fuel'),
               const _LegendDot(color: AppColors.amber500, label: 'Service'),
               const _LegendDot(
-                  color: AppColors.sky500, label: 'Ins / PUC / FASTag / Challan'),
+                  color: AppColors.sky500,
+                  label: 'Ins / PUC / FASTag / Challan'),
             ],
           ),
           const SizedBox(height: 12),

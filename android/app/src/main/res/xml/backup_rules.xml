@@ -3,5 +3,4 @@
     <include domain="database" path="." />
     <include domain="sharedpref" path="FlutterSharedPreferences.xml" />
     <include domain="root" path="app_flutter" />
-    <exclude domain="sharedpref" path="mileage_vault_widget_prefs.xml" />
 </full-backup-content>
