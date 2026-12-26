@@ -1,14 +1,15 @@
 enum VehicleType {
   car('CAR', 'Car'),
   bike('BIKE', 'Bike'),
-  scooter('SCOOTER', 'Scooter'),
-  other('OTHER', 'Other');
+  // scooter('SCOOTER', 'Scooter'),
+  // other('OTHER', 'Other');
 
   final String code;
   final String label;
   const VehicleType(this.code, this.label);
 
   static VehicleType fromCode(String code) {
+    if (code == 'SCOOTER') return VehicleType.bike;
     return VehicleType.values.firstWhere(
       (e) => e.code == code,
       orElse: () => VehicleType.car,

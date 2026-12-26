@@ -14,6 +14,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Build
+import android.os.Bundle
+import android.util.SizeF
 import android.widget.RemoteViews
 import kotlin.math.cos
 import kotlin.math.sin
@@ -28,6 +31,16 @@ class MileageVaultWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             updateWidget(context, appWidgetManager, appWidgetId)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        updateWidget(context, appWidgetManager, appWidgetId)
     }
 
     companion object {
@@ -61,14 +74,73 @@ class MileageVaultWidgetProvider : AppWidgetProvider() {
             val progress = prefs.getFloat(KEY_PROGRESS, 0f).coerceIn(0f, 1f)
             val updatedLabel = prefs.getString(KEY_UPDATED, "Tap to log fuel") ?: "Tap to log fuel"
 
-            val views = RemoteViews(context.packageName, R.layout.mileage_vault_widget)
+            val gaugeBitmap = renderGaugeRingBitmap(averageText, averageUnit, progress)
+
+            val finalViews = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val compactViews = buildRemoteViews(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    isCompact = true,
+                    vehicleName = vehicleName,
+                    odometerText = odometerText,
+                    updatedLabel = updatedLabel,
+                    gaugeBitmap = gaugeBitmap
+                )
+                val wideViews = buildRemoteViews(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    isCompact = false,
+                    vehicleName = vehicleName,
+                    odometerText = odometerText,
+                    updatedLabel = updatedLabel,
+                    gaugeBitmap = gaugeBitmap
+                )
+                RemoteViews(
+                    mapOf(
+                        SizeF(110f, 100f) to compactViews,
+                        SizeF(215f, 100f) to wideViews
+                    )
+                )
+            } else {
+                val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
+                val minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
+                val isCompact = minWidthDp in 1..214
+                buildRemoteViews(
+                    context = context,
+                    appWidgetId = appWidgetId,
+                    isCompact = isCompact,
+                    vehicleName = vehicleName,
+                    odometerText = odometerText,
+                    updatedLabel = updatedLabel,
+                    gaugeBitmap = gaugeBitmap
+                )
+            }
+
+            appWidgetManager.updateAppWidget(appWidgetId, finalViews)
+        }
+
+        private fun buildRemoteViews(
+            context: Context,
+            appWidgetId: Int,
+            isCompact: Boolean,
+            vehicleName: String,
+            odometerText: String,
+            updatedLabel: String,
+            gaugeBitmap: Bitmap
+        ): RemoteViews {
+            val layoutId = if (isCompact) {
+                R.layout.mileage_vault_widget_compact
+            } else {
+                R.layout.mileage_vault_widget
+            }
+
+            val views = RemoteViews(context.packageName, layoutId)
             views.setTextViewText(R.id.widget_vehicle_name, vehicleName)
             views.setTextViewText(R.id.widget_odometer_value, odometerText)
-            views.setTextViewText(R.id.widget_updated_label, updatedLabel)
-            views.setImageViewBitmap(
-                R.id.widget_gauge_image,
-                renderGaugeRingBitmap(averageText, averageUnit, progress)
-            )
+            if (!isCompact) {
+                views.setTextViewText(R.id.widget_updated_label, updatedLabel)
+            }
+            views.setImageViewBitmap(R.id.widget_gauge_image, gaugeBitmap)
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -81,7 +153,7 @@ class MileageVaultWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
-            appWidgetManager.updateAppWidget(appWidgetId, views)
+            return views
         }
 
         private fun renderGaugeRingBitmap(
