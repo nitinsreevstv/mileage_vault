@@ -285,7 +285,6 @@ class DashboardScreen extends ConsumerWidget {
               label: const Text('Customize Home Analytics'),
             ),
           ),
-          ],
 
           // Yearly Summary Table
           if (analytics.yearlyMetrics.isNotEmpty) ...[
