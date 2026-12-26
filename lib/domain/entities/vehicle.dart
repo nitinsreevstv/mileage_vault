@@ -1,8 +1,6 @@
 enum VehicleType {
   car('CAR', 'Car'),
-  bike('BIKE', 'Bike'),
-  // scooter('SCOOTER', 'Scooter'),
-  // other('OTHER', 'Other');
+  bike('BIKE', 'Bike');
 
   final String code;
   final String label;
