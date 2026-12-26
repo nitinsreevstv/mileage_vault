@@ -103,6 +103,27 @@ class NotificationService {
     await _plugin.cancelAll();
   }
 
+  /// Sends an immediate sample alert so the user can verify notification delivery.
+  Future<void> showTestNotification() async {
+    await initialize();
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        _channelId,
+        _channelName,
+        channelDescription: _channelDesc,
+        importance: Importance.high,
+        priority: Priority.high,
+      ),
+      iOS: DarwinNotificationDetails(),
+    );
+    await _plugin.show(
+      9999,
+      'MileageVault Alerts Ready',
+      'Offline Insurance & PUC expiry reminders are active on this phone.',
+      details,
+    );
+  }
+
   /// Reschedules all offline expiry reminders for both Insurance and PUC.
   Future<void> syncExpiryAlerts({
     required bool insuranceEnabled,

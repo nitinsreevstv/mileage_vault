@@ -76,12 +76,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         Text(
-          '1-Tap Local Backup & Export',
-          style: Theme.of(context)
-              .textTheme
-              .titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
+                'Android Auto Backup saves your data automatically to your Google Account (up to 25 MB, encrypted by your screen lock) with zero internet permissions. Export a SHA-256 .zip backup anytime for full offline archives.',
+                style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+       ),
         const SizedBox(height: 8),
         VaultCard(
           child: Column(

@@ -16,6 +16,71 @@ import '../../domain/entities/service_record.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/services/analytics_aggregator.dart';
 
+enum HomeAnalyticsWidget {
+  usagePace(
+    'usage_pace',
+    'Usage Pace',
+    'Daily drive, refill cycle & estimated monthly fuel',
+  ),
+  kpiGrid(
+    'kpi_grid',
+    'KPI Summary Cards',
+    'Last fill mileage, overall avg, fuel & total cost/km',
+  ),
+  spendDonut(
+    'spend_donut',
+    'Ownership Spend Breakdown',
+    'Interactive donut chart & category progress bars',
+  ),
+  mileageTrend(
+    'mileage_trend',
+    'Mileage Trend',
+    'Fill-by-fill fuel efficiency line chart',
+  ),
+  monthlySpend(
+    'monthly_spend',
+    'Monthly Spend',
+    'Stacked bar chart across all vehicle expenses',
+  ),
+  monthlyDistance(
+    'monthly_distance',
+    'Distance Driven / Month',
+    'Monthly distance covered bar chart',
+  ),
+  fuelPrice(
+    'fuel_price',
+    'Fuel Price History',
+    'Petrol, Diesel & CNG rate trends over time',
+  ),
+  maintenanceTracker(
+    'maintenance_tracker',
+    'Since Last Changed',
+    'Distance & days elapsed since each part replacement',
+  ),
+  garageComparison(
+    'garage_comparison',
+    'Garage Comparison',
+    'Side-by-side comparison when 2+ vehicles have data',
+  ),
+  yearlySummary(
+    'yearly_summary',
+    'Yearly Summary',
+    'Year-by-year distance, fills, services & total spend',
+  );
+
+  final String code;
+  final String title;
+  final String subtitle;
+  const HomeAnalyticsWidget(this.code, this.title, this.subtitle);
+
+  static HomeAnalyticsWidget? fromCode(String code) {
+    for (final item in HomeAnalyticsWidget.values) {
+      if (item.code == code) return item;
+    }
+    return null;
+  }
+}
+
 class AppSettings {
   final ThemeMode themeMode;
   final String currencySymbol;
@@ -26,6 +91,7 @@ class AppSettings {
   final bool notifyOneWeekBefore;
   final bool notifyOneDayBefore;
   final ReminderRepeat reminderRepeat;
+  final Set<HomeAnalyticsWidget> homeAnalyticsWidgets;
 
   const AppSettings({
     this.themeMode = ThemeMode.system,
@@ -37,6 +103,7 @@ class AppSettings {
     this.notifyOneWeekBefore = true,
     this.notifyOneDayBefore = true,
     this.reminderRepeat = ReminderRepeat.exactOnly,
+    this.homeAnalyticsWidgets = const {HomeAnalyticsWidget.usagePace},
   });
 
   AppSettings copyWith({
@@ -49,6 +116,7 @@ class AppSettings {
     bool? notifyOneWeekBefore,
     bool? notifyOneDayBefore,
     ReminderRepeat? reminderRepeat,
+    Set<HomeAnalyticsWidget>? homeAnalyticsWidgets,
   }) =>
       AppSettings(
         themeMode: themeMode ?? this.themeMode,
@@ -62,6 +130,8 @@ class AppSettings {
         notifyOneWeekBefore: notifyOneWeekBefore ?? this.notifyOneWeekBefore,
         notifyOneDayBefore: notifyOneDayBefore ?? this.notifyOneDayBefore,
         reminderRepeat: reminderRepeat ?? this.reminderRepeat,
+        homeAnalyticsWidgets:
+            homeAnalyticsWidgets ?? this.homeAnalyticsWidgets,
       );
 }
 
@@ -81,6 +151,14 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
     final oneWeek = prefs.getBool('notify_one_week_before') ?? true;
     final oneDay = prefs.getBool('notify_one_day_before') ?? true;
     final repeatCode = prefs.getString('reminder_repeat_mode');
+    final savedWidgetCodes = prefs.getStringList('home_analytics_widgets');
+
+    final homeWidgets = savedWidgetCodes == null
+        ? const {HomeAnalyticsWidget.usagePace}
+        : savedWidgetCodes
+            .map(HomeAnalyticsWidget.fromCode)
+            .whereType<HomeAnalyticsWidget>()
+            .toSet();
 
     state = AppSettings(
       themeMode: ThemeMode.values[themeIndex.clamp(0, 2)],
@@ -92,6 +170,7 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
       notifyOneWeekBefore: oneWeek,
       notifyOneDayBefore: oneDay,
       reminderRepeat: ReminderRepeat.fromCode(repeatCode),
+      homeAnalyticsWidgets: homeWidgets,
     );
   }
 
@@ -147,6 +226,30 @@ class AppSettingsNotifier extends StateNotifier<AppSettings> {
     state = state.copyWith(reminderRepeat: repeat);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('reminder_repeat_mode', repeat.code);
+  }
+
+  Future<void> toggleHomeAnalyticsWidget(
+    HomeAnalyticsWidget widget,
+    bool enabled,
+  ) async {
+    final updated = Set<HomeAnalyticsWidget>.from(state.homeAnalyticsWidgets);
+    if (enabled) {
+      updated.add(widget);
+    } else {
+      updated.remove(widget);
+    }
+    await setHomeAnalyticsWidgets(updated);
+  }
+
+  Future<void> setHomeAnalyticsWidgets(
+    Set<HomeAnalyticsWidget> widgets,
+  ) async {
+    state = state.copyWith(homeAnalyticsWidgets: widgets);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      'home_analytics_widgets',
+      widgets.map((w) => w.code).toList(),
+    );
   }
 }
 

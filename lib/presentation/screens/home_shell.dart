@@ -13,6 +13,7 @@ import 'add_fuel_sheet.dart';
 import 'add_insurance_sheet.dart';
 import 'add_puc_sheet.dart';
 import 'add_service_sheet.dart';
+import 'analytics_customize_screen.dart';
 import 'dashboard_screen.dart';
 import 'fuel_history_screen.dart';
 import 'glovebox_screen.dart';
@@ -31,6 +32,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   int _tabIndex = 0;
 
   String? _lastWidgetSignature;
+  bool _notificationsSyncedOnLaunch = false;
 
   void _syncHomeWidget(
     Vehicle? vehicle,
@@ -290,6 +292,39 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
+                  color: AppColors.violet500.withAlpha(28),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.insights_rounded,
+                  color: AppColors.violet500,
+                  size: 20,
+                ),
+              ),
+              title: const Text(
+                'Analytics',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                '${settings.homeAnalyticsWidgets.length} of ${HomeAnalyticsWidget.values.length} cards on Home',
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => const AnalyticsCustomizeScreen(),
+                  ),
+                );
+              },
+            ),
+            ListTile(
+              leading: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
                   color: AppColors.emerald500.withAlpha(28),
                   borderRadius: BorderRadius.circular(10),
                 ),
@@ -419,6 +454,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final settings = ref.watch(settingsProvider);
     final analytics = ref.watch(activeAnalyticsProvider);
     _syncHomeWidget(activeVehicle, analytics, settings);
+    if (!_notificationsSyncedOnLaunch &&
+        (settings.insuranceAlertsEnabled || settings.pucAlertsEnabled)) {
+      _notificationsSyncedOnLaunch = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          resyncAllExpiryNotifications(ref);
+        }
+      });
+    }
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -536,9 +580,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           onDestinationSelected: (i) => setState(() => _tabIndex = i),
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.insights_outlined),
-              selectedIcon: Icon(Icons.insights_rounded),
-              label: 'Analytics',
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Home',
             ),
             NavigationDestination(
               icon: Icon(Icons.local_gas_station_outlined),

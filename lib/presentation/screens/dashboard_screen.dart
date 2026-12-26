@@ -13,6 +13,7 @@ import '../widgets/pro_analytics_cards.dart';
 import '../widgets/vault_card.dart';
 import '../widgets/vehicle_selector_bar.dart';
 import 'add_vehicle_sheet.dart';
+import 'analytics_customize_screen.dart';
 
 class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key});
@@ -23,6 +24,7 @@ class DashboardScreen extends ConsumerWidget {
     final analytics = ref.watch(activeAnalyticsProvider);
     final timeframe = ref.watch(analyticsTimeframeProvider);
     final settings = ref.watch(settingsProvider);
+    final visible = settings.homeAnalyticsWidgets;
     final garageComparison =
         ref.watch(garageComparisonProvider).valueOrNull ?? const [];
     final cs = Theme.of(context).colorScheme;
@@ -104,93 +106,112 @@ class DashboardScreen extends ConsumerWidget {
           const SizedBox(height: 14),
 
           // 2. Pro KPI Grid with Delta Badges
-          ProKpiGrid(
-            vehicle: activeVehicle,
-            analytics: analytics,
-            currency: settings.currencySymbol,
-            distanceUnit: settings.distanceUnit,
-          ),
-          const SizedBox(height: 16),
+          if (visible.contains(HomeAnalyticsWidget.kpiGrid)) ...[
+            ProKpiGrid(
+              vehicle: activeVehicle,
+              analytics: analytics,
+              currency: settings.currencySymbol,
+              distanceUnit: settings.distanceUnit,
+            ),
+            const SizedBox(height: 16),
+          ],
 
-          // 3. Usage Pace Card
-          const _SectionTitle('Usage Pace', 'Driving & Refill Rhythm'),
-          const SizedBox(height: 8),
-          UsagePaceCard(
-            pace: analytics.usagePace,
-            currency: settings.currencySymbol,
-            distanceUnit: settings.distanceUnit,
-          ),
-          const SizedBox(height: 16),
+          // 3. Usage Pace Card (ON by default)
+          if (visible.contains(HomeAnalyticsWidget.usagePace)) ...[
+            const _SectionTitle('Usage Pace', 'Driving & Refill Rhythm'),
+            const SizedBox(height: 8),
+            UsagePaceCard(
+              pace: analytics.usagePace,
+              currency: settings.currencySymbol,
+              distanceUnit: settings.distanceUnit,
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // 4. Interactive Ownership Spend Donut + Progress Bars
-          _SectionTitle(
-            'Ownership Spend Breakdown',
-            '${settings.currencySymbol}${analytics.totalSpend.toStringAsFixed(0)}',
-          ),
-          const SizedBox(height: 8),
-          OwnershipSpendDonutCard(
-            analytics: analytics,
-            currency: settings.currencySymbol,
-          ),
-          const SizedBox(height: 16),
+          if (visible.contains(HomeAnalyticsWidget.spendDonut)) ...[
+            _SectionTitle(
+              'Ownership Spend Breakdown',
+              '${settings.currencySymbol}${analytics.totalSpend.toStringAsFixed(0)}',
+            ),
+            const SizedBox(height: 8),
+            OwnershipSpendDonutCard(
+              analytics: analytics,
+              currency: settings.currencySymbol,
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // Chart 1: Mileage Trend Line Chart
-          _SectionTitle(
-            'Mileage Trend',
-            '${analytics.totalDistanceKm.toStringAsFixed(0)} ${settings.distanceUnit} tracked',
-          ),
-          const SizedBox(height: 8),
-          _MileageTrendChart(
-            analytics: analytics,
-            distanceUnit: settings.distanceUnit,
-          ),
-          const SizedBox(height: 16),
+          if (visible.contains(HomeAnalyticsWidget.mileageTrend)) ...[
+            _SectionTitle(
+              'Mileage Trend',
+              '${analytics.totalDistanceKm.toStringAsFixed(0)} ${settings.distanceUnit} tracked',
+            ),
+            const SizedBox(height: 8),
+            _MileageTrendChart(
+              analytics: analytics,
+              distanceUnit: settings.distanceUnit,
+            ),
+            const SizedBox(height: 16),
+          ],
 
-          // Chart 2: Monthly Spend (Fuel, Service, Insurance/FASTag/Challan)
-          _SectionTitle(
-            'Monthly Spend (All Expenses)',
-            'Total: ${settings.currencySymbol}${analytics.totalSpend.toStringAsFixed(0)}',
-          ),
-          const SizedBox(height: 8),
-          _MonthlySpendChart(
-            months: analytics.monthlyMetrics,
-            currency: settings.currencySymbol,
-          ),
-          const SizedBox(height: 16),
+          // Chart 2: Monthly Spend (Fuel, Service, Insurance/PUC/FASTag/Challan)
+          if (visible.contains(HomeAnalyticsWidget.monthlySpend)) ...[
+            _SectionTitle(
+              'Monthly Spend (All Expenses)',
+              'Total: ${settings.currencySymbol}${analytics.totalSpend.toStringAsFixed(0)}',
+            ),
+            const SizedBox(height: 8),
+            _MonthlySpendChart(
+              months: analytics.monthlyMetrics,
+              currency: settings.currencySymbol,
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // Chart 3: Distance Driven per Month
-          _SectionTitle('Distance Driven / Month', settings.distanceUnit),
-          const SizedBox(height: 8),
-          _MonthlyDistanceChart(
-            months: analytics.monthlyMetrics,
-            distanceUnit: settings.distanceUnit,
-          ),
-          const SizedBox(height: 16),
+          if (visible.contains(HomeAnalyticsWidget.monthlyDistance)) ...[
+            _SectionTitle('Distance Driven / Month', settings.distanceUnit),
+            const SizedBox(height: 8),
+            _MonthlyDistanceChart(
+              months: analytics.monthlyMetrics,
+              distanceUnit: settings.distanceUnit,
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // Chart 4: Fuel Price History
-          _SectionTitle(
-              'Fuel Price History', '${settings.currencySymbol} per unit'),
-          const SizedBox(height: 8),
-          _FuelPriceChart(
-            priceHistoryByFuel: analytics.priceHistoryByFuel,
-            currency: settings.currencySymbol,
-          ),
-          const SizedBox(height: 16),
+          if (visible.contains(HomeAnalyticsWidget.fuelPrice)) ...[
+            _SectionTitle(
+              'Fuel Price History',
+              '${settings.currencySymbol} per unit',
+            ),
+            const SizedBox(height: 8),
+            _FuelPriceChart(
+              priceHistoryByFuel: analytics.priceHistoryByFuel,
+              currency: settings.currencySymbol,
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // 5. "Since Last Changed" Maintenance Tracker
-          _SectionTitle(
-            'Since Last Changed',
-            '${analytics.maintenanceTrackers.length} tracked parts',
-          ),
-          const SizedBox(height: 8),
-          MaintenanceTrackerCard(
-            trackers: analytics.maintenanceTrackers,
-            distanceUnit: settings.distanceUnit,
-          ),
-          const SizedBox(height: 16),
+          if (visible.contains(HomeAnalyticsWidget.maintenanceTracker)) ...[
+            _SectionTitle(
+              'Since Last Changed',
+              '${analytics.maintenanceTrackers.length} tracked parts',
+            ),
+            const SizedBox(height: 8),
+            MaintenanceTrackerCard(
+              trackers: analytics.maintenanceTrackers,
+              distanceUnit: settings.distanceUnit,
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // 6. Conditional Garage Comparison (only shown when 2+ vehicles have data)
-          if (garageComparison.length >= 2) ...[
+          if (visible.contains(HomeAnalyticsWidget.garageComparison) &&
+              garageComparison.length >= 2) ...[
             _SectionTitle(
               'Garage Comparison',
               '${garageComparison.length} vehicles (${timeframe.label})',
@@ -205,7 +226,65 @@ class DashboardScreen extends ConsumerWidget {
                 ref.read(selectedVehicleIdProvider.notifier).state = id;
               },
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
+          ],
+
+          // 7. Yearly Summary Table
+          if (visible.contains(HomeAnalyticsWidget.yearlySummary) &&
+              analytics.yearlyMetrics.isNotEmpty) ...[
+            const _SectionTitle('Yearly Summary', 'All Ownership Costs'),
+            const SizedBox(height: 8),
+            VaultCard(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                children: analytics.yearlyMetrics.map((y) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 54,
+                          child: Text(
+                            '${y.year}',
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            '${y.distanceKm.toStringAsFixed(0)} ${settings.distanceUnit} • ${y.fillCount} fills • ${y.serviceCount} srv',
+                            style: TextStyle(
+                                fontSize: 12, color: cs.onSurfaceVariant),
+                          ),
+                        ),
+                        Text(
+                          '${settings.currencySymbol}${y.totalSpend.toStringAsFixed(0)}',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // Quick link to manage Home analytics
+          Center(
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                  builder: (_) => const AnalyticsCustomizeScreen(),
+                ),
+              ),
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              label: const Text('Customize Home Analytics'),
+            ),
+          ),
           ],
 
           // Yearly Summary Table
