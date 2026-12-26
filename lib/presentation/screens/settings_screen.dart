@@ -76,7 +76,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         Text(
-                'Android Auto Backup saves your data automatically to your Google Account (up to 25 MB, encrypted by your screen lock) with zero internet permissions. Export a SHA-256 .zip backup anytime for full offline archives.',
+                'Your data is backed up to your local storage only when you choose. No internet access is required.',
                 style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
        ),
         const SizedBox(height: 8),
