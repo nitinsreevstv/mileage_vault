@@ -7,3 +7,7 @@ android/key.properties
 android/app/*.jks
 android/app/*.keystore
 *.iml
+mileagevault_code_snapshot.txt
+mileagevault_extras_snapshot.txt
+
+

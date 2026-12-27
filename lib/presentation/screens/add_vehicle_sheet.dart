@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -38,7 +39,7 @@ class _AddVehicleSheetState extends ConsumerState<AddVehicleSheet> {
     if (v != null) {
       _nameCtrl.text = v.name;
       _regCtrl.text = v.registrationNo ?? '';
-      _odoCtrl.text = v.initialOdometer.toStringAsFixed(0);
+      _odoCtrl.text = _formatNum(v.initialOdometer);
       _vehicleType = v.vehicleType;
       _primaryFuel = v.primaryFuel;
       _isDualFuel = v.isDualFuel;
@@ -56,10 +57,27 @@ class _AddVehicleSheetState extends ConsumerState<AddVehicleSheet> {
     }
   }
 
+  static final TextInputFormatter _decimalFormatter =
+      TextInputFormatter.withFunction((oldValue, newValue) {
+    final normalized = newValue.text.replaceAll(',', '.');
+    if (normalized.isEmpty || RegExp(r'^\d*\.?\d*$').hasMatch(normalized)) {
+      if (normalized == newValue.text) return newValue;
+      return newValue.copyWith(
+        text: normalized,
+        composing: TextRange.empty,
+      );
+    }
+    return oldValue;
+  });
+
+  double? _parseDecimal(String? raw) {
+    return double.tryParse((raw ?? '').trim().replaceAll(',', '.'));
+  }
+
   String _formatNum(double val) {
     return val == val.roundToDouble()
         ? val.toStringAsFixed(0)
-        : val.toStringAsFixed(1);
+        : val.toString();
   }
 
   @override
@@ -107,7 +125,7 @@ class _AddVehicleSheetState extends ConsumerState<AddVehicleSheet> {
         secondaryFuel: _isDualFuel ? _secondaryFuel : null,
         primaryTankCapacity: primaryCap,
         secondaryTankCapacity: secondaryCap,
-        initialOdometer: double.parse(_odoCtrl.text.trim()),
+        initialOdometer: _parseDecimal(_odoCtrl.text)!,
         createdAt: existing?.createdAt ?? DateTime.now(),
       );
 
@@ -216,13 +234,17 @@ class _AddVehicleSheetState extends ConsumerState<AddVehicleSheet> {
                   Expanded(
                     child: TextFormField(
                       controller: _odoCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
+                      inputFormatters: [_decimalFormatter],
                       decoration: InputDecoration(
                         labelText: 'Start Odo (${settings.distanceUnit}) *',
+                        hintText: 'e.g., 12500.5',
                       ),
                       validator: (v) {
-                        final parsed = double.tryParse((v ?? '').trim());
+                        final parsed = _parseDecimal(v);
                         if (parsed == null || parsed < 0) return 'Invalid';
                         return null;
                       },

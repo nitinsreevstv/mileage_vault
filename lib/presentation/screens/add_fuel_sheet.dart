@@ -37,6 +37,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
 
   late FuelType _selectedFuel;
   DateTime _filledAt = DateTime.now();
+  bool _userEditedAmount = false;
   bool _userEditedActualQty = false;
   bool _isFullTank = false;
   double? _tankLevelPct;
@@ -66,13 +67,51 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     super.dispose();
   }
 
-  void _recalculateExpected() {
+ void _onPriceChanged() {
     final price = double.tryParse(_priceCtrl.text.trim());
-    final amount = double.tryParse(_amountCtrl.text.trim());
-    if (price != null && price > 0 && amount != null && amount > 0) {
-      final expected = amount / price;
-      if (!_userEditedActualQty) {
-        _actualQtyCtrl.text = expected.toStringAsFixed(2);
+    if (price != null && price > 0) {
+      if (_userEditedAmount && !_userEditedActualQty) {
+        final amount = double.tryParse(_amountCtrl.text.trim());
+        if (amount != null && amount > 0) {
+          _actualQtyCtrl.text = (amount / price).toStringAsFixed(2);
+        }
+      } else if (_userEditedActualQty && !_userEditedAmount) {
+        final qty = double.tryParse(_actualQtyCtrl.text.trim());
+        if (qty != null && qty > 0) {
+          _amountCtrl.text = (price * qty).toStringAsFixed(2);
+        }
+      }
+    }
+    setState(() {});
+  }
+
+  void _onAmountChanged(String value) {
+    final hasText = value.trim().isNotEmpty;
+    _userEditedAmount = hasText;
+
+    if (!_userEditedActualQty) {
+      final price = double.tryParse(_priceCtrl.text.trim());
+      final amount = double.tryParse(value.trim());
+      if (price != null && price > 0 && amount != null && amount > 0) {
+        _actualQtyCtrl.text = (amount / price).toStringAsFixed(2);
+      } else if (!hasText) {
+        _actualQtyCtrl.clear();
+      }
+    }
+    setState(() {});
+  }
+
+  void _onActualQtyChanged(String value) {
+    final hasText = value.trim().isNotEmpty;
+    _userEditedActualQty = hasText;
+
+    if (!_userEditedAmount) {
+      final price = double.tryParse(_priceCtrl.text.trim());
+      final qty = double.tryParse(value.trim());
+      if (price != null && price > 0 && qty != null && qty > 0) {
+        _amountCtrl.text = (price * qty).toStringAsFixed(2);
+      } else if (!hasText) {
+        _amountCtrl.clear();
       }
     }
     setState(() {});
@@ -204,6 +243,12 @@ Future<void> _submit() async {
 
     final price = double.tryParse(_priceCtrl.text.trim());
     final amount = double.tryParse(_amountCtrl.text.trim());
+    final expectedAmount = (price != null &&
+            price > 0 &&
+            actualQty != null &&
+            actualQty > 0)
+        ? double.parse((price * actualQty).toStringAsFixed(2))
+        : null;
     final actualQty = double.tryParse(_actualQtyCtrl.text.trim());
 
     final pumpCheck = (price != null &&
@@ -311,43 +356,70 @@ Future<void> _submit() async {
               ),
               const SizedBox(height: 12),
               Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _priceCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => _recalculateExpected(),
-                      decoration: InputDecoration(
-                        labelText: 'Rate (${settings.currencySymbol}/$unit) *',
-                        hintText: widget.lastLog != null &&
-                                widget.lastLog!.fuelType == _selectedFuel
-                            ? widget.lastLog!.pricePerUnit.toStringAsFixed(2)
-                            : null,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: _priceCtrl,
+                          keyboardType:
+                              const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: (_) => _onPriceChanged(),
+                          decoration: InputDecoration(
+                            labelText: 'Rate (${settings.currencySymbol}/$unit) *',
+                            hintText: widget.lastLog != null &&
+                                    widget.lastLog!.fuelType == _selectedFuel
+                                ? widget.lastLog!.pricePerUnit.toStringAsFixed(2)
+                                : null,
+                          ),
+                          validator: (v) {
+                            final val = double.tryParse((v ?? '').trim());
+                            if (val == null || val <= 0) return 'Required';
+                            return null;
+                          },
+                        ),
                       ),
-                      validator: (v) {
-                        final val = double.tryParse((v ?? '').trim());
-                        if (val == null || val <= 0) return 'Required';
-                        return null;
-                      },
-                    ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextFormField(
+                          controller: _amountCtrl,
+                          keyboardType:
+                              const TextInputType.numberWithOptions(decimal: true),
+                          onChanged: _onAmountChanged,
+                          decoration: InputDecoration(
+                            labelText: 'Amount Paid (${settings.currencySymbol}) *',
+                            helperText: expectedAmount != null
+                                ? 'Expected: ${settings.currencySymbol}${expectedAmount.toStringAsFixed(2)}'
+                                : 'Auto-calc from Qty × Rate',
+                            helperMaxLines: 2,
+                          ),
+                          validator: (v) {
+                            final val = double.tryParse((v ?? '').trim());
+                            if (val == null || val <= 0) return 'Required';
+                            return null;
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _amountCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      onChanged: (_) => _recalculateExpected(),
-                      decoration: InputDecoration(
-                        labelText: 'Amount Paid (${settings.currencySymbol}) *',
-                      ),
-                      validator: (v) {
-                        final val = double.tryParse((v ?? '').trim());
-                        if (val == null || val <= 0) return 'Required';
-                        return null;
-                      },
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _actualQtyCtrl,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    onChanged: _onActualQtyChanged,
+                    decoration: InputDecoration(
+                      labelText: 'Actual Pump Meter Quantity ($unit) *',
+                      helperText: pumpCheck != null
+                          ? 'Expected: ${pumpCheck.expectedQuantity.toStringAsFixed(2)} $unit'
+                          : 'Enter qty to auto-calc Amount, or Amount to auto-calc qty',
                     ),
+                    validator: (v) {
+                      final val = double.tryParse((v ?? '').trim());
+                      if (val == null || val <= 0) return 'Enter valid quantity';
+                      return null;
+                    },
+                  ),
+                        
                   ),
                 ],
               ),
