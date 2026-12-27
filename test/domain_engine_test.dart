@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mileage_vault/domain/entities/challan_record.dart';
 import 'package:mileage_vault/domain/entities/fastag_recharge.dart';
 import 'package:mileage_vault/domain/entities/fuel_log.dart';
+import 'package:mileage_vault/domain/entities/fuel_provider.dart';
 import 'package:mileage_vault/domain/entities/insurance_record.dart';
 import 'package:mileage_vault/domain/entities/service_record.dart';
 import 'package:mileage_vault/domain/entities/vehicle.dart';
@@ -599,6 +600,93 @@ void main() {
         ),
         [28, 21, 14, 7, 1],
       );
+    });
+  });
+  group('Fuel Provider Analytics & Fixed Brand Colors', () {
+    test('keeps permanent brand colors and filters CNG utilities properly', () {
+      expect(FuelProvider.indianOil.colorValue, 0xFFDC2626);
+      expect(FuelProvider.jioBp.colorValue, 0xFF16A34A);
+
+      final petrolProviders = FuelProvider.forFuel(FuelType.petrol);
+      expect(petrolProviders.contains(FuelProvider.indianOil), isTrue);
+      expect(petrolProviders.contains(FuelProvider.shell), isTrue);
+      expect(petrolProviders.contains(FuelProvider.igl), isFalse);
+
+      final cngProviders = FuelProvider.forFuel(FuelType.cng);
+      expect(cngProviders.contains(FuelProvider.igl), isTrue);
+      expect(cngProviders.contains(FuelProvider.adaniTotal), isTrue);
+      expect(cngProviders.contains(FuelProvider.shell), isFalse);
+    });
+
+    test('aggregates spend, litres/kg, share % and frequency per provider', () {
+      final chain = MileageEngine.recalculateChain([
+        FuelLog(
+          id: 'p1',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 6, 1),
+          odometerKm: 1000,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 1000,
+          expectedQuantity: 10,
+          actualQuantity: 10,
+          fuelProvider: FuelProvider.indianOil,
+        ),
+        FuelLog(
+          id: 'p2',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 6, 10),
+          odometerKm: 1200,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 1000,
+          expectedQuantity: 10,
+          actualQuantity: 10,
+          fuelProvider: FuelProvider.indianOil,
+        ),
+        FuelLog(
+          id: 'p3',
+          vehicleId: 'v1',
+          filledAt: DateTime(2026, 6, 20),
+          odometerKm: 1440,
+          fuelType: FuelType.petrol,
+          fuelUnit: 'L',
+          pricePerUnit: 100,
+          amountPaid: 2000,
+          expectedQuantity: 20,
+          actualQuantity: 20,
+          fuelProvider: FuelProvider.jioBp,
+        ),
+      ]);
+
+      final snap = AnalyticsAggregator.compute(
+        allFuelLogs: chain,
+        allServiceRecords: const [],
+        timeframe: AnalyticsTimeframe.allTime,
+        nowOverride: DateTime(2026, 6, 25),
+      );
+
+      expect(snap.providerMetrics.length, 2);
+
+      final iocl = snap.providerMetrics
+          .firstWhere((m) => m.provider == FuelProvider.indianOil);
+      final jio = snap.providerMetrics
+          .firstWhere((m) => m.provider == FuelProvider.jioBp);
+
+      expect(iocl.totalSpend, 2000.0);
+      expect(iocl.totalLitres, 20.0);
+      expect(iocl.fillCount, 2);
+      expect(iocl.spendSharePct, 50.0);
+      expect(iocl.visitSharePct, 66.7);
+
+      expect(jio.totalSpend, 2000.0);
+      expect(jio.totalLitres, 20.0);
+      expect(jio.fillCount, 1);
+      expect(jio.spendSharePct, 50.0);
+      expect(jio.visitSharePct, 33.3);
+      expect(jio.avgMileage, 12.0);
     });
   });
 }

@@ -1,3 +1,4 @@
+import 'fuel_provider.dart';
 import 'vehicle.dart';
 
 enum MileageAccuracy {
@@ -35,6 +36,7 @@ class FuelLog {
   final double? computedMileage;
   final MileageAccuracy? mileageAccuracy;
   final bool isMixedFuelInterval;
+  final FuelProvider? fuelProvider;
   final String? stationName;
   final String? notes;
 
@@ -55,6 +57,7 @@ class FuelLog {
     this.computedMileage,
     this.mileageAccuracy,
     this.isMixedFuelInterval = false,
+    this.fuelProvider,
     this.stationName,
     this.notes,
   });
@@ -81,6 +84,7 @@ class FuelLog {
         'computed_mileage': computedMileage,
         'mileage_accuracy': mileageAccuracy?.code,
         'is_mixed_fuel_interval': isMixedFuelInterval ? 1 : 0,
+        'fuel_provider': fuelProvider?.code,
         'station_name': stationName,
         'notes': notes,
       };
@@ -103,6 +107,8 @@ class FuelLog {
         mileageAccuracy:
             MileageAccuracy.fromCode(map['mileage_accuracy'] as String?),
         isMixedFuelInterval: (map['is_mixed_fuel_interval'] as int? ?? 0) == 1,
+        fuelProvider:
+            FuelProvider.fromCode(map['fuel_provider'] as String?),
         stationName: map['station_name'] as String?,
         notes: map['notes'] as String?,
       );
@@ -124,6 +130,8 @@ class FuelLog {
     MileageAccuracy? mileageAccuracy,
     bool clearComputed = false,
     bool? isMixedFuelInterval,
+    FuelProvider? fuelProvider,
+    bool clearFuelProvider = false,
     String? stationName,
     String? notes,
   }) {
@@ -149,6 +157,8 @@ class FuelLog {
       mileageAccuracy:
           clearComputed ? null : (mileageAccuracy ?? this.mileageAccuracy),
       isMixedFuelInterval: isMixedFuelInterval ?? this.isMixedFuelInterval,
+      fuelProvider:
+          clearFuelProvider ? null : (fuelProvider ?? this.fuelProvider),
       stationName: stationName ?? this.stationName,
       notes: notes ?? this.notes,
     );

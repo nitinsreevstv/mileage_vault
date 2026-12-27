@@ -66,6 +66,26 @@ enum HomeAnalyticsWidget {
     'yearly_summary',
     'Yearly Summary',
     'Year-by-year distance, fills, services & total spend',
+  ),
+  providerSpend(
+    'provider_spend',
+    'Spend by Fuel Provider',
+    'Total & average spend across each petroleum company',
+  ),
+  providerVolume(
+    'provider_volume',
+    'Fuel Volume by Provider',
+    'Litres & CNG kg filled from each fuel company',
+  ),
+  providerShare(
+    'provider_share',
+    'Pump Share Breakdown',
+    'Interactive donut share by fills or spend',
+  ),
+  providerFrequency(
+    'provider_frequency',
+    'Provider Visit Frequency',
+    'Fill counts, last visit & mileage per company',
   );
 
   final String code;

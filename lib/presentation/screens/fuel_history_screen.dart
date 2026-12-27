@@ -66,10 +66,14 @@ class FuelHistoryScreen extends ConsumerWidget {
                                   spacing: 6,
                                   runSpacing: 6,
                                   children: [
-                                    _StatusPill(
-                                      label: log.fuelType.label,
-                                      color: cs.primary,
-                                    ),
+                                    if (log.fuelProvider != null)
+                                      _StatusPill(
+                                        label: log.fuelProvider!.label,
+                                        color: Color(
+                                          log.fuelProvider!.colorValue,
+                                        ),
+                                        dotOnly: true,
+                                      ),
                                     if (log.isFullTank)
                                       const _StatusPill(
                                         label: 'Full Tank',
@@ -204,18 +208,34 @@ class FuelHistoryScreen extends ConsumerWidget {
                                   log.stationName!.isNotEmpty) ||
                               (log.notes != null && log.notes!.isNotEmpty)) ...[
                             const SizedBox(height: 8),
-                            Text(
-                              [
+                            Row(
+                              children: [
                                 if (log.stationName != null &&
-                                    log.stationName!.isNotEmpty)
-                                  log.stationName!,
-                                if (log.notes != null && log.notes!.isNotEmpty)
-                                  log.notes!,
-                              ].join('  •  '),
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: cs.onSurfaceVariant,
-                              ),
+                                    log.stationName!.isNotEmpty) ...[
+                                  Icon(
+                                    Icons.location_on_outlined,
+                                    size: 13,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Expanded(
+                                  child: Text(
+                                    [
+                                      if (log.stationName != null &&
+                                          log.stationName!.isNotEmpty)
+                                        log.stationName!,
+                                      if (log.notes != null &&
+                                          log.notes!.isNotEmpty)
+                                        log.notes!,
+                                    ].join('  •  '),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                           Align(
@@ -294,11 +314,13 @@ class _StatusPill extends StatelessWidget {
   final String label;
   final Color color;
   final IconData? icon;
+  final bool dotOnly;
 
   const _StatusPill({
     required this.label,
     required this.color,
     this.icon,
+    this.dotOnly = false,
   });
 
   @override
@@ -312,7 +334,17 @@ class _StatusPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
+          if (dotOnly) ...[
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ] else if (icon != null) ...[
             Icon(icon, size: 11, color: color),
             const SizedBox(width: 4),
           ],

@@ -1,6 +1,7 @@
 import '../entities/challan_record.dart';
 import '../entities/fastag_recharge.dart';
 import '../entities/fuel_log.dart';
+import '../entities/fuel_provider.dart';
 import '../entities/insurance_record.dart';
 import '../entities/puc_record.dart';
 import '../entities/service_record.dart';
@@ -133,6 +134,34 @@ class VehicleComparisonItem {
   });
 }
 
+class FuelProviderMetrics {
+  final FuelProvider provider;
+  final double totalSpend;
+  final double totalLitres;
+  final double totalKg;
+  final int fillCount;
+  final double spendSharePct;
+  final double visitSharePct;
+  final double avgSpendPerFill;
+  final double? avgMileage;
+  final DateTime lastFilledAt;
+
+  const FuelProviderMetrics({
+    required this.provider,
+    required this.totalSpend,
+    required this.totalLitres,
+    required this.totalKg,
+    required this.fillCount,
+    required this.spendSharePct,
+    required this.visitSharePct,
+    required this.avgSpendPerFill,
+    this.avgMileage,
+    required this.lastFilledAt,
+  });
+
+  double get totalVolumeCombined => totalLitres + totalKg;
+}
+
 class VehicleAnalyticsSnapshot {
   final double? lastFillMileage;
   final FuelType? lastFillFuelType;
@@ -158,6 +187,7 @@ class VehicleAnalyticsSnapshot {
   final Map<FuelType, List<FuelLog>> priceHistoryByFuel;
   final List<MonthlyMetrics> monthlyMetrics;
   final List<YearlyMetrics> yearlyMetrics;
+  final List<FuelProviderMetrics> providerMetrics;
 
   const VehicleAnalyticsSnapshot({
     this.lastFillMileage,
@@ -184,6 +214,7 @@ class VehicleAnalyticsSnapshot {
     required this.priceHistoryByFuel,
     required this.monthlyMetrics,
     required this.yearlyMetrics,
+    this.providerMetrics = const [],
   });
 
   double get totalSpend =>
@@ -490,8 +521,76 @@ class AnalyticsAggregator {
       }
     }
 
-    final sortedYears = yearBuckets.values.toList()
+final sortedYears = yearBuckets.values.toList()
       ..sort((a, b) => b.year.compareTo(a.year));
+
+    // Fuel Provider Analytics (Spend, Volume L/kg, Pump Share %, Visit Frequency)
+    final Map<FuelProvider, _MutableProvider> providerBuckets = {};
+    double totalTaggedSpend = 0;
+    int totalTaggedFills = 0;
+
+    for (final log in fuelLogs) {
+      final provider = log.fuelProvider;
+      if (provider == null) continue;
+      final bucket = providerBuckets.putIfAbsent(
+        provider,
+        () => _MutableProvider(provider, log.filledAt),
+      );
+      bucket.totalSpend += log.amountPaid;
+      if (log.fuelUnit.toLowerCase() == 'kg') {
+        bucket.totalKg += log.actualQuantity;
+      } else {
+        bucket.totalLitres += log.actualQuantity;
+      }
+      bucket.fillCount += 1;
+      if (log.filledAt.isAfter(bucket.lastFilledAt)) {
+        bucket.lastFilledAt = log.filledAt;
+      }
+      if (log.computedDistance != null &&
+          log.computedMileage != null &&
+          !log.isMixedFuelInterval) {
+        bucket.mileageDistance += log.computedDistance!;
+        bucket.mileageQty += log.actualQuantity;
+      }
+      totalTaggedSpend += log.amountPaid;
+      totalTaggedFills += 1;
+    }
+
+    final providerMetrics = providerBuckets.values.map((b) {
+      final spendPct = totalTaggedSpend > 0
+          ? double.parse(
+              ((b.totalSpend / totalTaggedSpend) * 100).toStringAsFixed(1),
+            )
+          : 0.0;
+      final visitPct = totalTaggedFills > 0
+          ? double.parse(
+              ((b.fillCount / totalTaggedFills) * 100).toStringAsFixed(1),
+            )
+          : 0.0;
+      final avgPerFill = b.fillCount > 0
+          ? double.parse((b.totalSpend / b.fillCount).toStringAsFixed(0))
+          : 0.0;
+      final avgMileage = b.mileageQty > 0
+          ? double.parse((b.mileageDistance / b.mileageQty).toStringAsFixed(1))
+          : null;
+
+      return FuelProviderMetrics(
+        provider: b.provider,
+        totalSpend: double.parse(b.totalSpend.toStringAsFixed(2)),
+        totalLitres: double.parse(b.totalLitres.toStringAsFixed(2)),
+        totalKg: double.parse(b.totalKg.toStringAsFixed(2)),
+        fillCount: b.fillCount,
+        spendSharePct: spendPct,
+        visitSharePct: visitPct,
+        avgSpendPerFill: avgPerFill,
+        avgMileage: avgMileage,
+        lastFilledAt: b.lastFilledAt,
+      );
+    }).toList()
+      ..sort((a, b) {
+        final spendCmp = b.totalSpend.compareTo(a.totalSpend);
+        return spendCmp != 0 ? spendCmp : b.fillCount.compareTo(a.fillCount);
+      });
 
     return VehicleAnalyticsSnapshot(
       lastFillMileage: lastMileageLog?.computedMileage,
@@ -531,6 +630,7 @@ class AnalyticsAggregator {
                 serviceCount: y.serviceCount,
               ))
           .toList(),
+      providerMetrics: providerMetrics,
     );
   }
 }
@@ -560,4 +660,16 @@ class _MutableYear {
   int fillCount = 0;
   int serviceCount = 0;
   _MutableYear(this.year);
+}
+
+class _MutableProvider {
+  final FuelProvider provider;
+  double totalSpend = 0;
+  double totalLitres = 0;
+  double totalKg = 0;
+  int fillCount = 0;
+  double mileageDistance = 0;
+  double mileageQty = 0;
+  DateTime lastFilledAt;
+  _MutableProvider(this.provider, this.lastFilledAt);
 }

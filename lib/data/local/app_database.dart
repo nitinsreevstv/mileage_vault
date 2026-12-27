@@ -58,6 +58,7 @@ class AppDatabase {
             computed_mileage REAL,
             mileage_accuracy TEXT,
             is_mixed_fuel_interval INTEGER NOT NULL DEFAULT 0,
+            fuel_provider TEXT,
             station_name TEXT,
             notes TEXT
           )
@@ -108,6 +109,9 @@ class AppDatabase {
         }
         if (oldVersion < 4) {
           await _createV4Tables(db);
+        }
+        if (oldVersion < 5) {
+          await _upgradeToV5(db);
         }
       },
     );
@@ -252,5 +256,13 @@ class AppDatabase {
       CREATE INDEX IF NOT EXISTS idx_glovebox_type_vehicle
       ON glovebox_documents(doc_type, vehicle_id)
     ''');
+  }
+  Future<void> _upgradeToV5(Database db) async {
+    await _addColumnIfMissing(
+      db,
+      'fuel_logs',
+      'fuel_provider',
+      'TEXT',
+    );
   }
 }

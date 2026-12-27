@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/fuel_log.dart';
+import '../../domain/entities/fuel_provider.dart';
 import '../../domain/entities/vehicle.dart';
 import '../../domain/services/mileage_engine.dart';
 import '../../domain/services/pump_verification_calculator.dart';
@@ -32,10 +33,11 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
   final _priceCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
   final _actualQtyCtrl = TextEditingController();
-  final _stationCtrl = TextEditingController();
+  final _locationCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
 
   late FuelType _selectedFuel;
+  FuelProvider? _selectedProvider;
   DateTime _filledAt = DateTime.now();
   bool _userEditedAmount = false;
   bool _userEditedActualQty = false;
@@ -54,6 +56,11 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     } else {
       _selectedFuel = widget.vehicle.primaryFuel;
     }
+
+    final lastProvider = widget.lastLog?.fuelProvider;
+    if (lastProvider != null && lastProvider.supports(_selectedFuel)) {
+      _selectedProvider = lastProvider;
+    }
   }
 
   @override
@@ -62,21 +69,25 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     _priceCtrl.dispose();
     _amountCtrl.dispose();
     _actualQtyCtrl.dispose();
-    _stationCtrl.dispose();
+    _locationCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
   }
 
+  double? _parseDecimal(String? raw) {
+    return double.tryParse((raw ?? '').trim().replaceAll(',', '.'));
+  }
+
   void _onPriceChanged() {
-    final price = double.tryParse(_priceCtrl.text.trim());
+    final price = _parseDecimal(_priceCtrl.text);
     if (price != null && price > 0) {
       if (_userEditedAmount && !_userEditedActualQty) {
-        final amount = double.tryParse(_amountCtrl.text.trim());
+        final amount = _parseDecimal(_amountCtrl.text);
         if (amount != null && amount > 0) {
           _actualQtyCtrl.text = (amount / price).toStringAsFixed(2);
         }
       } else if (_userEditedActualQty && !_userEditedAmount) {
-        final qty = double.tryParse(_actualQtyCtrl.text.trim());
+        final qty = _parseDecimal(_actualQtyCtrl.text);
         if (qty != null && qty > 0) {
           _amountCtrl.text = (price * qty).toStringAsFixed(2);
         }
@@ -90,8 +101,8 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     _userEditedAmount = hasText;
 
     if (!_userEditedActualQty) {
-      final price = double.tryParse(_priceCtrl.text.trim());
-      final amount = double.tryParse(value.trim());
+      final price = _parseDecimal(_priceCtrl.text);
+      final amount = _parseDecimal(value);
       if (price != null && price > 0 && amount != null && amount > 0) {
         _actualQtyCtrl.text = (amount / price).toStringAsFixed(2);
       } else if (!hasText) {
@@ -106,8 +117,8 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     _userEditedActualQty = hasText;
 
     if (!_userEditedAmount) {
-      final price = double.tryParse(_priceCtrl.text.trim());
-      final qty = double.tryParse(value.trim());
+      final price = _parseDecimal(_priceCtrl.text);
+      final qty = _parseDecimal(value);
       if (price != null && price > 0 && qty != null && qty > 0) {
         _amountCtrl.text = (price * qty).toStringAsFixed(2);
       } else if (!hasText) {
@@ -118,7 +129,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
   }
 
   void _checkOdometerLive() {
-    final odo = double.tryParse(_odoCtrl.text.trim());
+    final odo = _parseDecimal(_odoCtrl.text);
     if (odo == null || odo <= 0) {
       if (_odometerError != null) {
         setState(() => _odometerError = null);
@@ -160,10 +171,10 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     });
 
     try {
-      final odo = double.parse(_odoCtrl.text.trim());
-      final price = double.parse(_priceCtrl.text.trim());
-      final amount = double.parse(_amountCtrl.text.trim());
-      final actualQty = double.parse(_actualQtyCtrl.text.trim());
+      final odo = _parseDecimal(_odoCtrl.text)!;
+      final price = _parseDecimal(_priceCtrl.text)!;
+      final amount = _parseDecimal(_amountCtrl.text)!;
+      final actualQty = _parseDecimal(_actualQtyCtrl.text)!;
       final expectedQty = double.parse((amount / price).toStringAsFixed(2));
 
       final log = FuelLog(
@@ -179,9 +190,10 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
         actualQuantity: actualQty,
         isFullTank: _isFullTank,
         tankLevelAfterPct: _isFullTank ? 100.0 : _tankLevelPct,
-        stationName: _stationCtrl.text.trim().isEmpty
+        fuelProvider: _selectedProvider,
+        stationName: _locationCtrl.text.trim().isEmpty
             ? null
-            : _stationCtrl.text.trim(),
+            : _locationCtrl.text.trim(),
         notes: _notesCtrl.text.trim().isEmpty ? null : _notesCtrl.text.trim(),
       );
 
@@ -240,10 +252,13 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
     final settings = ref.watch(settingsProvider);
     final cs = Theme.of(context).colorScheme;
     final unit = _selectedFuel.defaultUnit;
+    final providerOptions = FuelProvider.forFuel(_selectedFuel);
+    final activeProvider =
+        providerOptions.contains(_selectedProvider) ? _selectedProvider : null;
 
-    final price = double.tryParse(_priceCtrl.text.trim());
-    final amount = double.tryParse(_amountCtrl.text.trim());
-    final actualQty = double.tryParse(_actualQtyCtrl.text.trim());
+    final price = _parseDecimal(_priceCtrl.text);
+    final amount = _parseDecimal(_amountCtrl.text);
+    final actualQty = _parseDecimal(_actualQtyCtrl.text);
     final expectedAmount = (price != null &&
             price > 0 &&
             actualQty != null &&
@@ -265,6 +280,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
         : null;
 
     final tankCap = widget.vehicle.tankCapacityFor(_selectedFuel);
+
 
     return Padding(
       padding: EdgeInsets.only(
@@ -327,6 +343,10 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                   onSelectionChanged: (s) {
                     setState(() {
                       _selectedFuel = s.first;
+                      if (_selectedProvider != null &&
+                          !_selectedProvider!.supports(_selectedFuel)) {
+                        _selectedProvider = null;
+                      }
                     });
                   },
                 ),
@@ -334,8 +354,10 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _odoCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
                 onChanged: (_) => _checkOdometerLive(),
                 decoration: InputDecoration(
                   labelText: 'Current Odometer (${settings.distanceUnit}) *',
@@ -346,7 +368,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                   errorMaxLines: 3,
                 ),
                 validator: (v) {
-                  final val = double.tryParse((v ?? '').trim());
+                  final val = _parseDecimal(v);
                   if (val == null || val <= 0) return 'Enter valid odometer';
                   return null;
                 },
@@ -358,8 +380,10 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                   Expanded(
                     child: TextFormField(
                       controller: _priceCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
                       onChanged: (_) => _onPriceChanged(),
                       decoration: InputDecoration(
                         labelText: 'Rate (${settings.currencySymbol}/$unit) *',
@@ -369,7 +393,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                             : null,
                       ),
                       validator: (v) {
-                        final val = double.tryParse((v ?? '').trim());
+                        final val = _parseDecimal(v);
                         if (val == null || val <= 0) return 'Required';
                         return null;
                       },
@@ -379,8 +403,10 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                   Expanded(
                     child: TextFormField(
                       controller: _amountCtrl,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                        signed: true,
+                      ),
                       onChanged: _onAmountChanged,
                       decoration: InputDecoration(
                         labelText: 'Amount Paid (${settings.currencySymbol}) *',
@@ -390,7 +416,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                         helperMaxLines: 2,
                       ),
                       validator: (v) {
-                        final val = double.tryParse((v ?? '').trim());
+                        final val = _parseDecimal(v);
                         if (val == null || val <= 0) return 'Required';
                         return null;
                       },
@@ -401,8 +427,10 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _actualQtyCtrl,
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
                 onChanged: _onActualQtyChanged,
                 decoration: InputDecoration(
                   labelText: 'Actual Pump Meter Quantity ($unit) *',
@@ -411,7 +439,7 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                       : 'Enter qty to auto-calc Amount, or Amount to auto-calc qty',
                 ),
                 validator: (v) {
-                  final val = double.tryParse((v ?? '').trim());
+                  final val = _parseDecimal(v);
                   if (val == null || val <= 0) return 'Enter valid quantity';
                   return null;
                 },
@@ -497,6 +525,74 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                 ),
               ],
               const SizedBox(height: 14),
+              // Fuel Provider Dropdown (Fixed Brand Colors) + Optional Location
+              DropdownButtonFormField<FuelProvider>(
+                value: activeProvider,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: _selectedFuel == FuelType.cng
+                      ? 'Fuel / Gas Provider *'
+                      : 'Fuel Provider *',
+                  hintText: 'Select company (IndianOil, Jio-bp, BPCL...)',
+                ),
+                items: providerOptions.map((provider) {
+                  final brandColor = Color(provider.colorValue);
+                  return DropdownMenuItem<FuelProvider>(
+                    value: provider,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 12,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: brandColor,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            provider.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: brandColor.withAlpha(28),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            provider.shortTag,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: brandColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                onChanged: (val) => setState(() => _selectedProvider = val),
+                validator: (v) => v == null ? 'Select fuel provider' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _locationCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Location / Area (Optional)',
+                  hintText: 'e.g., Gomti Nagar, NH-27 Highway',
+                  prefixIcon: Icon(Icons.location_on_outlined, size: 20),
+                ),
+              ),
+              const SizedBox(height: 14),
               // 3-Tier Accuracy Controls (Optional Full Tank + Optional Gauge % Presets)
               Container(
                 padding:
@@ -578,14 +674,6 @@ class _AddFuelSheetState extends ConsumerState<AddFuelSheet> {
                       ],
                     ],
                   ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _stationCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Fuel Station (Optional)',
-                  hintText: 'e.g., IndianOil, HP, Shell',
                 ),
               ),
               const SizedBox(height: 12),

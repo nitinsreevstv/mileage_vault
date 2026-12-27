@@ -10,6 +10,7 @@ import '../../domain/entities/vehicle.dart';
 import '../../domain/services/analytics_aggregator.dart';
 import '../providers/vault_providers.dart';
 import '../widgets/pro_analytics_cards.dart';
+import '../widgets/provider_analytics_cards.dart';
 import '../widgets/vault_card.dart';
 import '../widgets/vault_motion.dart';
 import '../widgets/vehicle_selector_bar.dart';
@@ -211,6 +212,59 @@ class DashboardScreen extends ConsumerWidget {
             _FuelPriceChart(
               priceHistoryByFuel: analytics.priceHistoryByFuel,
               currency: settings.currencySymbol,
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          // Fuel Provider Analytics (4 separate toggles in Drawer → Analytics)
+          if (visible.contains(HomeAnalyticsWidget.providerSpend)) ...[
+            _SectionTitle(
+              'Spend by Fuel Provider',
+              '${analytics.providerMetrics.length} ${analytics.providerMetrics.length == 1 ? 'company' : 'companies'}',
+            ),
+            const SizedBox(height: 8),
+            ProviderSpendCard(
+              metrics: analytics.providerMetrics,
+              currency: settings.currencySymbol,
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          if (visible.contains(HomeAnalyticsWidget.providerVolume)) ...[
+            _SectionTitle(
+              'Fuel Volume by Provider',
+              timeframe.label,
+            ),
+            const SizedBox(height: 8),
+            ProviderVolumeCard(
+              metrics: analytics.providerMetrics,
+              distanceUnit: settings.distanceUnit,
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          if (visible.contains(HomeAnalyticsWidget.providerShare)) ...[
+            _SectionTitle(
+              'Pump Share Breakdown',
+              timeframe.label,
+            ),
+            const SizedBox(height: 8),
+            ProviderShareDonutCard(
+              metrics: analytics.providerMetrics,
+              currency: settings.currencySymbol,
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          if (visible.contains(HomeAnalyticsWidget.providerFrequency)) ...[
+            _SectionTitle(
+              'Provider Visit Frequency',
+              timeframe.label,
+            ),
+            const SizedBox(height: 8),
+            ProviderFrequencyCard(
+              metrics: analytics.providerMetrics,
+              distanceUnit: settings.distanceUnit,
             ),
             const SizedBox(height: 16),
           ],

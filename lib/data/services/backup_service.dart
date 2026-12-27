@@ -152,7 +152,15 @@ class BackupService {
         _csvEscape(vehicles[f['vehicle_id']] ?? ''),
         dt,
         f['odometer_km'],
-        '${f['fuel_type']} (${f['fuel_unit']})',
+        _csvEscape([
+          '${f['fuel_type']} (${f['fuel_unit']})',
+          if (f['fuel_provider'] != null &&
+              (f['fuel_provider'] as String).isNotEmpty)
+            f['fuel_provider'] as String,
+          if (f['station_name'] != null &&
+              (f['station_name'] as String).isNotEmpty)
+            f['station_name'] as String,
+        ].join(' | ')),
         f['price_per_unit'],
         f['amount_paid'],
         f['expected_quantity'],
